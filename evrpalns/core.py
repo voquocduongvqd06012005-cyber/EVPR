@@ -19,7 +19,7 @@ Instance  ``ins = (d, dem, e, l, s, cap, adj, dmax, erate, bcap, crate, is_sta, 
 import numpy as np
 from numba import njit
 
-OMEGA = 1e4
+OMEGA = 1e6
 INF = 1e18
 EPS = 1e-9
 BIG = 1e7

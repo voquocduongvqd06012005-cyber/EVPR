@@ -151,6 +151,35 @@ def eliminate_routes(inst: Instance, routes: list):
     return routes
 
 
+def intra_route_2opt(inst: Instance, routes: list):
+    """Post-processing 2-opt search to untangle crossings within each route."""
+    d = inst.ins[0]
+    out_routes = []
+    for r in routes:
+        curr = list(r)
+        improved = True
+        while improved:
+            improved = False
+            n = len(curr)
+            for i in range(n - 1):
+                for j in range(i + 1, n):
+                    cand = curr[:i] + curr[i:j+1][::-1] + curr[j+1:]
+                    cost_curr = d[0, curr[0]] + sum(d[curr[k], curr[k+1]] for k in range(n - 1)) + d[curr[-1], 0]
+                    cost_cand = d[0, cand[0]] + sum(d[cand[k], cand[k+1]] for k in range(n - 1)) + d[cand[-1], 0]
+                    if cost_cand < cost_curr - 1e-4:
+                        arr = np.zeros((1, len(cand) + 2), np.int32)
+                        for idx, x in enumerate(cand):
+                            arr[0, idx] = x
+                        if C.is_route_feasible(arr, np.array([len(cand)], np.int32), 0, inst.ins):
+                            curr = cand
+                            improved = True
+                            break
+                if improved:
+                    break
+        out_routes.append(curr)
+    return out_routes
+
+
 # --------------------------------------------------------------------------- engine
 
 class Engine:
@@ -259,6 +288,7 @@ class Engine:
         C.remove_redundant_stations(self.bst, self.inst.ins)
         routes = state_routes(self.bst)
         routes = eliminate_routes(self.inst, routes)
+        routes = intra_route_2opt(self.inst, routes)
         C.load_routes(self.bst, self.inst.ins, *flat_routes(routes))
         C.remove_redundant_stations(self.bst, self.inst.ins)
         return state_routes(self.bst)
