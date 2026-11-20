@@ -164,7 +164,6 @@ if __name__ == "__main__":
     candidates = [
         args.solomon_dir,
         os.path.join(base_dir, "data", "solomon"),
-        r"D:\NCKH cô Uyên\Bài báo Scopus\FINAL\source\data\solomon"
     ]
     solomon_src = next((p for p in candidates if p and os.path.exists(p)), None)
 

@@ -1,19 +1,21 @@
 import sys
 import os
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+sys.path.insert(0, REPO_ROOT)
 import time
 import pandas as pd
 from evrpalns.instance import read_evrp, check_solution
 from evrpalns.alns import run_baseline
 
-bks_df = pd.read_csv('data/bks.csv').set_index('instance')
+bks_path = os.path.join(REPO_ROOT, 'data', 'bks.csv')
+bks_df = pd.read_csv(bks_path).set_index('instance')
 test_instances = ['C101_21', 'C201_21', 'R101_21', 'R201_21', 'RC101_21', 'RC201_21']
 
 print(f"{'Instance':<10} | {'Our NV':<6} | {'BKS NV':<6} | {'Gap NV':<6} | {'Our TD':<10} | {'BKS TD':<10} | {'Gap TD %':<8} | {'Time (s)':<8} | {'Feasible'}", flush=True)
 print("-" * 90, flush=True)
 
 for name in test_instances:
-    path = f'data/evrp_benchmark/{name}.txt'
+    path = os.path.join(REPO_ROOT, 'data', 'evrp_benchmark', f'{name}.txt')
     if not os.path.exists(path):
         continue
     inst = read_evrp(path)

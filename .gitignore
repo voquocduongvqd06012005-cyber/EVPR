@@ -15,6 +15,11 @@ env/
 .vscode/
 .idea/
 
+# Build and Packaging
+*.egg-info/
+build/
+dist/
+
 # Large model weights / logs
 results/**/*.pt
 results/*.pt
