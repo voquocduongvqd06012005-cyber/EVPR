@@ -20,7 +20,7 @@ for name in test_instances:
     bks = bks_df.loc[name]
     
     t0 = time.perf_counter()
-    eng = run_baseline(inst, 'rw', 400, seed=42)
+    eng = run_baseline(inst, 'rw', 1500, seed=42)
     elapsed = time.perf_counter() - t0
     
     routes = eng.best_routes()

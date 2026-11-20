@@ -72,6 +72,85 @@ def solomon_i1(inst: Instance, lam=2.0):
     return state_routes(st)
 
 
+def try_insert_cust(inst: Instance, r: list, u: int, stations: list, d: np.ndarray):
+    """Attempt cheapest direct or station-assisted feasible insertion of customer u into route r."""
+    n = len(r)
+    best_cand = None
+    best_d = 1e18
+
+    # 1. Direct insertion
+    for p in range(n + 1):
+        cand = r[:p] + [u] + r[p:]
+        arr = np.zeros((1, len(cand) + 2), np.int32)
+        for idx, x in enumerate(cand):
+            arr[0, idx] = x
+        if C.is_route_feasible(arr, np.array([len(cand)], np.int32), 0, inst.ins):
+            cost = d[0, cand[0]] + sum(d[cand[i], cand[i+1]] for i in range(len(cand)-1)) + d[cand[-1], 0]
+            if cost < best_d:
+                best_d, best_cand = cost, cand
+    if best_cand is not None:
+        return best_cand
+
+    # 2. Station-assisted insertion
+    for sid in stations:
+        for p in range(n + 1):
+            cand = r[:p] + [sid, u] + r[p:]
+            arr = np.zeros((1, len(cand) + 2), np.int32)
+            for idx, x in enumerate(cand):
+                arr[0, idx] = x
+            if C.is_route_feasible(arr, np.array([len(cand)], np.int32), 0, inst.ins):
+                cost = d[0, cand[0]] + sum(d[cand[i], cand[i+1]] for i in range(len(cand)-1)) + d[cand[-1], 0]
+                if cost < best_d:
+                    best_d, best_cand = cost, cand
+        for p in range(n + 1):
+            cand = r[:p] + [u, sid] + r[p:]
+            arr = np.zeros((1, len(cand) + 2), np.int32)
+            for idx, x in enumerate(cand):
+                arr[0, idx] = x
+            if C.is_route_feasible(arr, np.array([len(cand)], np.int32), 0, inst.ins):
+                cost = d[0, cand[0]] + sum(d[cand[i], cand[i+1]] for i in range(len(cand)-1)) + d[cand[-1], 0]
+                if cost < best_d:
+                    best_d, best_cand = cost, cand
+    return best_cand
+
+
+def eliminate_routes(inst: Instance, routes: list):
+    """Aggressively eliminate short routes by absorbing customers into other routes."""
+    d, is_sta, n_cust = inst.ins[0], inst.ins[11], inst.ins[12]
+    stations = [sid for sid in range(n_cust + 1, len(is_sta)) if is_sta[sid]]
+    routes = [list(r) for r in routes]
+    changed = True
+    while changed:
+        changed = False
+        routes.sort(key=lambda r: len([c for c in r if not is_sta[c]]))
+        for r_idx in range(len(routes)):
+            target_r = routes[r_idx]
+            target_custs = [c for c in target_r if not is_sta[c]]
+            if len(target_custs) == 0:
+                continue
+            rem_routes = [list(routes[i]) for i in range(len(routes)) if i != r_idx]
+            success = True
+            for u in target_custs:
+                best_ri, best_cand = -1, None
+                min_cost = 1e18
+                for ri, r in enumerate(rem_routes):
+                    cand = try_insert_cust(inst, r, u, stations, d)
+                    if cand is not None:
+                        cost = d[0, cand[0]] + sum(d[cand[i], cand[i+1]] for i in range(len(cand)-1)) + d[cand[-1], 0]
+                        if cost < min_cost:
+                            min_cost, best_ri, best_cand = cost, ri, cand
+                if best_cand is not None:
+                    rem_routes[best_ri] = best_cand
+                else:
+                    success = False
+                    break
+            if success:
+                routes = rem_routes
+                changed = True
+                break
+    return routes
+
+
 # --------------------------------------------------------------------------- engine
 
 class Engine:
@@ -82,6 +161,7 @@ class Engine:
         self.inst, self.T, self.eta = inst, T, eta
         C.seed_rng(int(seed))
         routes0 = solomon_i1(inst)
+        routes0 = eliminate_routes(inst, routes0)
         self.nv_init = len(routes0)
         spare = max(spare, int(0.25 * self.nv_init))
         R = min(inst.n, self.nv_init + spare)
@@ -176,6 +256,10 @@ class Engine:
         return float(self.sc[0])
 
     def best_routes(self):
+        C.remove_redundant_stations(self.bst, self.inst.ins)
+        routes = state_routes(self.bst)
+        routes = eliminate_routes(self.inst, routes)
+        C.load_routes(self.bst, self.inst.ins, *flat_routes(routes))
         C.remove_redundant_stations(self.bst, self.inst.ins)
         return state_routes(self.bst)
 
