@@ -696,9 +696,12 @@ def destroy(op, st, ins, q, rem):
 # ======================================================================= station helpers
 
 @njit(cache=True)
-def _nearest_reachable_station(ins, prev_node, batt_at_prev):
-    """Return the nearest station that the vehicle can reach from *prev_node*
-    with *batt_at_prev* energy, or -1 if none."""
+def _nearest_reachable_station(ins, prev_node, batt_at_prev, rule=0):
+    """Return reachable station from *prev_node* according to station rule:
+    0: min detour to depot (dist + d[sid, 0])
+    1: nearest to prev_node (dist)
+    2: nearest to depot (d[sid, 0])
+    """
     d     = ins[0]
     erate = ins[8]
     is_sta = ins[11]
@@ -707,19 +710,22 @@ def _nearest_reachable_station(ins, prev_node, batt_at_prev):
     best_d, best_s = INF, -1
     for sid in range(n_cust + 1, N + 1):
         dist = d[prev_node, sid]
-        if erate * dist <= batt_at_prev + EPS and dist < best_d:
-            best_d, best_s = dist, sid
+        if erate * dist <= batt_at_prev + EPS:
+            if rule == 0:
+                score = dist + d[sid, 0]
+            elif rule == 1:
+                score = dist
+            else:
+                score = d[sid, 0]
+            if score < best_d:
+                best_d, best_s = score, sid
     return best_s
 
 
 @njit(cache=True)
-def fix_stations(st, ins, r):
+def fix_stations(st, ins, r, rule=0):
     """Remove all stations from route *r*, then greedily insert stations
     where needed to ensure battery feasibility (full-recharge model).
-
-    This is a simple greedy heuristic: scan forward, and whenever the
-    battery would go negative at some node, insert the nearest reachable
-    station just before that node.
     """
     routes, rl, where = st[0], st[1], st[6]
     n_cust = ins[12]
@@ -758,7 +764,7 @@ def fix_stations(st, ins, r):
             b_arr  = cur_b - erate * travel
             if b_arr < -EPS:
                 # need a station before position p
-                sid = _nearest_reachable_station(ins, prev, cur_b)
+                sid = _nearest_reachable_station(ins, prev, cur_b, rule)
                 if sid < 0:
                     break                         # cannot fix: no reachable station
                 insert_at(st, ins, r, p, sid)
@@ -771,7 +777,58 @@ def fix_stations(st, ins, r):
                 else:
                     cur_b = b_arr
                 prev = c
-            # if p == n: depot return checked via b_arr
+
+
+@njit(cache=True)
+def is_route_feasible_without(routes, rl, r, skip_p, ins):
+    """Verify if route r remains 100% feasible without node at skip_p."""
+    d, dem, e, l, s, cap, adj, dmax, erate, bcap, crate, is_sta, n_cust = ins
+    n = rl[r]
+    t = 0.0
+    b = bcap
+    prev = 0
+    for p in range(n):
+        if p == skip_p:
+            continue
+        c = routes[r, p]
+        dist = d[prev, c]
+        b -= erate * dist
+        if b < -1e-7:
+            return False
+        t = max(t + dist, e[c])
+        if t > l[c] + 1e-7:
+            return False
+        if is_sta[c]:
+            t += max(0.0, (bcap - b) / crate)
+            b = bcap
+        else:
+            t += s[c]
+        prev = c
+    dist = d[prev, 0]
+    if b - erate * dist < -1e-7 or t + dist > l[0] + 1e-7:
+        return False
+    return True
+
+
+@njit(cache=True)
+def remove_redundant_stations(st, ins):
+    """Scan all active routes and remove any charging station whose removal
+    leaves the route completely feasible in battery and time windows."""
+    routes, rl = st[0], st[1]
+    is_sta = ins[11]
+    cnt = 0
+    for r in range(rl.shape[0]):
+        if rl[r] == 0:
+            continue
+        p = 0
+        while p < rl[r]:
+            c = routes[r, p]
+            if is_sta[c] and is_route_feasible_without(routes, rl, r, p, ins):
+                remove_node(st, ins, c)
+                cnt += 1
+            else:
+                p += 1
+    return cnt
 
 
 # ======================================================================= ALNS loops
@@ -789,8 +846,8 @@ def sample(p):
 @njit(cache=True)
 def run_segment(st, bst, cst, ins, K,
                 pD, pR, qmin, qmax, sc, uses, succ, scores,
-                rem, unpl, eta):
-    """K ALNS iterations with SA acceptance.
+                rem, unpl, eta, c_strat=0, s_rule=0):
+    """K ALNS iterations with SA acceptance and learned charging strategy / station rules.
 
     sc = [tau, cool, stag, f_cur, f_best]  (updated in place).
     """
@@ -804,13 +861,26 @@ def run_segment(st, bst, cst, ins, K,
         q  = qmin + int(np.random.random() * (qmax - qmin + 1))
         k  = destroy(di, cst, ins, q, rem)
         nu = repair(cst, ins, rem, k, ri, True, eta, unpl)
+        # If some customers could not be inserted, attempt station-assisted placement
+        if nu > 0 and s_rule >= 0:
+            for r in range(cst[1].shape[0]):
+                if cst[1][r] > 0:
+                    fix_stations(cst, ins, r, s_rule)
+            nu = repair(cst, ins, unpl, nu, ri, True, eta, unpl)
+
         uses[di] += 1
         uses[N_D + ri] += 1
         stag += 1.0
         if nu == 0:
+            # Under MIN strategy (c_strat == 1), prune any stations rendered redundant
+            if c_strat == 1:
+                remove_redundant_stations(cst, ins)
             f_new = fval(cst)
             score = 0.0
             if f_new < f_best - 1e-7:
+                # Always prune redundant stations on new best solution
+                remove_redundant_stations(cst, ins)
+                f_new = fval(cst)
                 copy_state(bst, cst)
                 f_best = f_new
                 score, stag = SIG1, 0.0

@@ -191,7 +191,8 @@ class SegmentEnv:
         eng, cfg = self.eng, self.cfg
         pD, pR, qmin, qmax, tm, c_strat, s_rule = decode_action(action, eng, cfg)
         f_prev, nv_prev, td_prev = eng.f_best, eng.nv_best, eng.td_best
-        eng.segment(min(self.K, self.T - eng.iter), pD, pR, qmin, qmax, tm)
+        eng.segment(min(self.K, self.T - eng.iter), pD, pR, qmin, qmax, tm,
+                    c_strat=c_strat, s_rule=s_rule)
 
         lam = cfg.get("lam_nv", 5.0)
         if cfg.get("reward", "td") == "f":

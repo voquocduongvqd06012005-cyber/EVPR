@@ -83,6 +83,7 @@ class Engine:
         C.seed_rng(int(seed))
         routes0 = solomon_i1(inst)
         self.nv_init = len(routes0)
+        spare = max(spare, int(0.25 * self.nv_init))
         R = min(inst.n, self.nv_init + spare)
         self.st  = alloc_state(R, inst.max_cnt + 2, inst.n)
         C.load_routes(self.st, inst.ins, *flat_routes(routes0))
@@ -121,7 +122,7 @@ class Engine:
         self.t_run  = 0.0
 
     # ------------------------------------------------------------------
-    def segment(self, K, pD, pR, qmin, qmax, tau_mult=1.0, rho=RHO):
+    def segment(self, K, pD, pR, qmin, qmax, tau_mult=1.0, rho=RHO, c_strat=0, s_rule=0):
         self.sc[0] = self.tau0 * self.cool ** self.iter * tau_mult
         self.uses[:] = 0
         self.succ[:] = 0
@@ -133,7 +134,8 @@ class Engine:
             np.ascontiguousarray(pR, dtype=np.float64),
             int(qmin), int(qmax), self.sc,
             self.uses, self.succ, self.scores,
-            self.rem, self.unpl, self.eta)
+            self.rem, self.unpl, self.eta,
+            int(c_strat), int(s_rule))
         self.t_run += time.perf_counter() - t0
         self.iter  += int(K)
         self.trace.append((self.iter, self.t_run + self.t_red,
@@ -174,6 +176,7 @@ class Engine:
         return float(self.sc[0])
 
     def best_routes(self):
+        C.remove_redundant_stations(self.bst, self.inst.ins)
         return state_routes(self.bst)
 
     def time_total(self):

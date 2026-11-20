@@ -55,7 +55,8 @@ def run_policy(inst, policy, cfg, T, seed, greedy=True, red_iters=None):
         if K > 1:
             eng.actions.append([int(eng.iter)] + [int(x) for x in a])
         pD, pR, qmin, qmax, tm, c_strat, s_rule = decode_action(a, eng, cfg)
-        eng.segment(min(K, T - eng.iter), pD, pR, qmin, qmax, tm)
+        eng.segment(min(K, T - eng.iter), pD, pR, qmin, qmax, tm,
+                    c_strat=c_strat, s_rule=s_rule)
         eng.trace[-1] = (eng.iter, time.perf_counter() - t0, eng.f_best)
 
     eng.wall = time.perf_counter() - t0

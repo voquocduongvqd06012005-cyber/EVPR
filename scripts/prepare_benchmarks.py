@@ -150,14 +150,27 @@ def build_bks_file(out_path):
 
 
 if __name__ == "__main__":
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    solomon_src = r"D:\NCKH cô Uyên\Bài báo Scopus\FINAL\source\data\solomon"
-    out_bench = os.path.join(base_dir, "data", "evrp_benchmark")
-    bks_out = os.path.join(base_dir, "data", "bks.csv")
+    import argparse
+    parser = argparse.ArgumentParser(description="Prepare Schneider EVRPTW benchmarks and BKS data.")
+    parser.add_argument("--solomon-dir", default=None, help="Directory containing Solomon .txt instances")
+    parser.add_argument("--out-dir", default=None, help="Output directory for EVRP benchmarks")
+    parser.add_argument("--bks-out", default=None, help="Output path for BKS CSV")
+    args = parser.parse_args()
 
-    if os.path.exists(solomon_src):
+    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    out_bench = args.out_dir or os.path.join(base_dir, "data", "evrp_benchmark")
+    bks_out = args.bks_out or os.path.join(base_dir, "data", "bks.csv")
+
+    candidates = [
+        args.solomon_dir,
+        os.path.join(base_dir, "data", "solomon"),
+        r"D:\NCKH cô Uyên\Bài báo Scopus\FINAL\source\data\solomon"
+    ]
+    solomon_src = next((p for p in candidates if p and os.path.exists(p)), None)
+
+    if solomon_src:
         build_schneider_benchmark(solomon_src, out_bench)
     else:
-        print(f"Warning: Solomon source directory {solomon_src} not found!")
+        print("Note: No Solomon source directory found. Using existing benchmarks if present.")
 
     build_bks_file(bks_out)
