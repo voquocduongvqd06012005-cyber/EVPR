@@ -780,6 +780,54 @@ def fix_stations(st, ins, r, rule=0):
 
 
 @njit(cache=True)
+def is_route_feasible(routes, rl, r, ins):
+    """Verify 100% feasibility of route r in capacity, battery and time windows."""
+    d, dem, e, l, s, cap, adj, dmax, erate, bcap, crate, is_sta, n_cust = ins
+    n = rl[r]
+    if n == 0:
+        return True
+    load = 0.0
+    for p in range(n):
+        c = routes[r, p]
+        if not is_sta[c]:
+            load += dem[c]
+    if load > cap + 1e-7:
+        return False
+    t = 0.0
+    b = bcap
+    prev = 0
+    for p in range(n):
+        c = routes[r, p]
+        dist = d[prev, c]
+        b -= erate * dist
+        if b < -1e-7:
+            return False
+        t = max(t + dist, e[c])
+        if t > l[c] + 1e-7:
+            return False
+        if is_sta[c]:
+            t += max(0.0, (bcap - b) / crate)
+            b = bcap
+        else:
+            t += s[c]
+        prev = c
+    dist = d[prev, 0]
+    if b - erate * dist < -1e-7 or t + dist > l[0] + 1e-7:
+        return False
+    return True
+
+
+@njit(cache=True)
+def is_solution_feasible(st, ins):
+    """Verify that all active routes in state st are 100% feasible."""
+    routes, rl = st[0], st[1]
+    for r in range(rl.shape[0]):
+        if rl[r] > 0 and not is_route_feasible(routes, rl, r, ins):
+            return False
+    return True
+
+
+@njit(cache=True)
 def is_route_feasible_without(routes, rl, r, skip_p, ins):
     """Verify if route r remains 100% feasible without node at skip_p."""
     d, dem, e, l, s, cap, adj, dmax, erate, bcap, crate, is_sta, n_cust = ins
@@ -811,6 +859,31 @@ def is_route_feasible_without(routes, rl, r, skip_p, ins):
 
 
 @njit(cache=True)
+def remove_station_at(st, ins, r, p):
+    """Directly remove charging station at index p in route r."""
+    routes, rl = st[0], st[1]
+    n = rl[r]
+    for k in range(p, n - 1):
+        routes[r, k] = routes[r, k + 1]
+    routes[r, n - 1] = 0
+    rl[r] = n - 1
+
+    # If route has no customers left (only stations), clear route
+    n_cust = ins[12]
+    has_cust = False
+    for k in range(rl[r]):
+        if routes[r, k] <= n_cust:
+            has_cust = True
+            break
+    if not has_cust and rl[r] > 0:
+        for k in range(rl[r]):
+            routes[r, k] = 0
+        rl[r] = 0
+
+    rebuild(st, ins, r)
+
+
+@njit(cache=True)
 def remove_redundant_stations(st, ins):
     """Scan all active routes and remove any charging station whose removal
     leaves the route completely feasible in battery and time windows."""
@@ -824,7 +897,7 @@ def remove_redundant_stations(st, ins):
         while p < rl[r]:
             c = routes[r, p]
             if is_sta[c] and is_route_feasible_without(routes, rl, r, p, ins):
-                remove_node(st, ins, c)
+                remove_station_at(st, ins, r, p)
                 cnt += 1
             else:
                 p += 1
@@ -861,17 +934,11 @@ def run_segment(st, bst, cst, ins, K,
         q  = qmin + int(np.random.random() * (qmax - qmin + 1))
         k  = destroy(di, cst, ins, q, rem)
         nu = repair(cst, ins, rem, k, ri, True, eta, unpl)
-        # If some customers could not be inserted, attempt station-assisted placement
-        if nu > 0 and s_rule >= 0:
-            for r in range(cst[1].shape[0]):
-                if cst[1][r] > 0:
-                    fix_stations(cst, ins, r, s_rule)
-            nu = repair(cst, ins, unpl, nu, ri, True, eta, unpl)
 
         uses[di] += 1
         uses[N_D + ri] += 1
         stag += 1.0
-        if nu == 0:
+        if nu == 0 and is_solution_feasible(cst, ins):
             # Under MIN strategy (c_strat == 1), prune any stations rendered redundant
             if c_strat == 1:
                 remove_redundant_stations(cst, ins)
@@ -948,7 +1015,8 @@ def run_reduction(st, bst, cst, ins, n_iter, qlo, qhi,
     nb = _bank_route(st, ins, bank)
     for _ in range(n_iter):
         if nb == 0:
-            copy_state(bst, st)
+            if is_solution_feasible(st, ins):
+                copy_state(bst, st)
             nb = _bank_route(st, ins, bank)
             if nb == 0:
                 break
@@ -961,10 +1029,10 @@ def run_reduction(st, bst, cst, ins, n_iter, qlo, qhi,
             rem[k + i] = bank[i]
         nu = repair(cst, ins, rem, k + nb, ri, False, eta, unpl)
         if nu < nb:
-            acc = True
+            acc = is_solution_feasible(cst, ins)
         elif nu == nb:
-            acc = np.random.random() < np.exp(
-                (nv_td(st)[1] - nv_td(cst)[1]) / max(tau, 1e-30))
+            acc = is_solution_feasible(cst, ins) and (np.random.random() < np.exp(
+                (nv_td(st)[1] - nv_td(cst)[1]) / max(tau, 1e-30)))
         else:
             acc = False
         if acc:
@@ -972,7 +1040,7 @@ def run_reduction(st, bst, cst, ins, n_iter, qlo, qhi,
             nb = nu
             for i in range(nu):
                 bank[i] = unpl[i]
-    if nb == 0:
+    if nb == 0 and is_solution_feasible(st, ins):
         copy_state(bst, st)
     return nb
 
