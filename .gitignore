@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+
+# Large model weights / logs
+results/**/*.pt
+results/*.pt
+results/quick_eval.csv
+results/eval_with_policy.csv
+results/smoke_test/
+results/smoke_dqn/

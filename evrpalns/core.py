@@ -36,8 +36,15 @@ def seed_rng(s):
 # ======================================================================= state helpers
 @njit(cache=True)
 def copy_state(dst, src):
-    for k in range(9):
-        dst[k][:] = src[k]
+    dst[0][:] = src[0]
+    dst[1][:] = src[1]
+    dst[2][:] = src[2]
+    dst[3][:] = src[3]
+    dst[4][:] = src[4]
+    dst[5][:] = src[5]
+    dst[6][:] = src[6]
+    dst[7][:] = src[7]
+    dst[8][:] = src[8]
 
 
 @njit(cache=True)
@@ -191,6 +198,20 @@ def remove_node(st, ins, u):
     routes[r, n - 1] = 0
     rl[r] = n - 1
     where[u] = -1
+
+    # If route has no customers left (only stations), clear all remaining stations
+    n_cust = ins[12]
+    has_cust = False
+    for k in range(rl[r]):
+        if routes[r, k] <= n_cust:
+            has_cust = True
+            break
+    if not has_cust and rl[r] > 0:
+        for k in range(rl[r]):
+            where[routes[r, k]] = -1
+            routes[r, k] = 0
+        rl[r] = 0
+
     rebuild(st, ins, r)
 
 
@@ -210,6 +231,43 @@ def load_routes(st, ins, rid, rcust):
 
 
 # ======================================================================= insertion feasibility
+@njit(cache=True)
+def is_insert_feasible(routes, rl, r, p, u, ins):
+    """Exact verification that inserting node u at position p in route r is feasible."""
+    d, dem, e, l, s, cap, adj, dmax, erate, bcap, crate, is_sta, n_cust = ins
+    n = rl[r]
+    load = dem[u]
+    for k in range(n):
+        c = routes[r, k]
+        if not is_sta[c]:
+            load += dem[c]
+    if load > cap + 1e-7:
+        return False
+
+    t = 0.0
+    b = bcap
+    prev = 0
+    for k in range(n + 1):
+        c = u if k == p else (routes[r, k] if k < p else routes[r, k - 1])
+        dist = d[prev, c]
+        b -= erate * dist
+        if b < -1e-7:
+            return False
+        t = max(t + dist, e[c])
+        if t > l[c] + 1e-7:
+            return False
+        if is_sta[c]:
+            t += max(0.0, (bcap - b) / crate)
+            b = bcap
+        else:
+            t += s[c]
+        prev = c
+    dist = d[prev, 0]
+    if b - erate * dist < -1e-7 or t + dist > l[0] + 1e-7:
+        return False
+    return True
+
+
 @njit(cache=True)
 def best_in_route(st, ins, u, r, noise_amp):
     """Cheapest feasible position for customer *u* in route *r*.
@@ -264,13 +322,17 @@ def best_in_route(st, ins, u, r, noise_amp):
         else:
             bn = du + d[u, 0]
         push = bn - (bt[r, p] if p < n else (dep + d[prev, 0]))
+        if p < n and is_sta[nxt]:
+            delta_e_chrg = erate * (d[prev, u] + d[u, nxt] - d[prev, nxt])
+            if delta_e_chrg > 0.0:
+                push += delta_e_chrg / ins[10]     # crate
         if p < n and push > fs[r, p] + EPS:
             continue
 
         # --- battery feasibility (O(1) via mbf) ---
         delta_e = erate * (d[prev, u] + d[u, nxt] - d[prev, nxt])
         if p < n:
-            if delta_e > mbf_a[r, p] + EPS:
+            if not is_sta[nxt] and delta_e > mbf_a[r, p] + EPS:
                 continue
         else:
             # inserting at the end: check depot return
@@ -284,13 +346,18 @@ def best_in_route(st, ins, u, r, noise_amp):
             batt_at_u = batt_a[r, p - 1] - erate * d[prev, u]
         if batt_at_u < -EPS:
             continue
+        # check arrival battery at nxt
+        batt_arr_nxt = batt_at_u - erate * d[u, nxt]
+        if batt_arr_nxt < -EPS:
+            continue
 
         # --- cost ---
         c = d[prev, u] + d[u, nxt] - d[prev, nxt]
         if noise_amp > 0.0:
             c += noise_amp * (2.0 * np.random.random() - 1.0)
         if c < best:
-            best, bp = c, p
+            if is_insert_feasible(routes, rl, r, p, u, ins):
+                best, bp = c, p
 
     return best, bp
 

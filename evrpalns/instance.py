@@ -171,9 +171,9 @@ def generate(n_cust, kind, wide, rng, n_stations=None, name=None,
     ss = np.zeros(n_stations)
     qs = np.zeros(n_stations)
 
-    # battery capacity: ~55 % of the diagonal 100√2 ≈ 141
+    # battery capacity: ensure sufficient range so all generated customers are reachable
     if battery_cap is None:
-        battery_cap = 77.0                               # ≈ 141 * 0.55
+        battery_cap = 130.0 if not wide else 150.0
 
     xy = np.vstack([depot, xy_c, xy_s])
     return Instance(

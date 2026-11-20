@@ -1,30 +1,32 @@
-# SG-ALNS for EVRPTW — default configuration
+# SG-ALNS-E default configuration for EVRPTW
 env:
-  T: 2500
-  K: 50
-  sizes: [50, 100]
-  red_iters: null
-  p_main: 0.7
-  use_a1: true
-  use_a2: true
-  use_a3: true
-  dyn: true
-  reward: td
+  T: 2500            # ALNS iterations per training episode
+  K: 50              # segment length (decision interval)
+  sizes: [50, 100]   # training instance sizes (random mix of R / C / RC, narrow / wide windows)
+  red_iters: null    # vehicle-reduction phase: null = 10n iterations
+  p_main: 0.7        # probability of the lead operator inside a segment
+  use_a1: true       # learn operator pair
+  use_a2: true       # learn destroy ratio
+  use_a3: true       # learn temperature multiplier
+  use_a4: true       # learn charging strategy (FULL, MIN, BUFFER, SLACK)
+  use_a5: true       # learn station insertion rule (min detour, nearest, min waiting)
+  dyn: true          # dynamic time-window and battery features
+  reward: td         # td: 100*(TD_prev-TD)/TD_init + lam*dNV
   lam_nv: 5.0
-  # EVRP-specific
+  # EVRP specifics
   battery_cap: 77.0
   energy_rate: 1.0
-  charge_rate: 3.33
+  charge_rate: 3.3333333333333335
   n_stations_ratio: 0.2
 
 model:
   h: 64
   layers: 3
-  encoder: gnn
+  encoder: gnn       # gnn | mlp
 
 ppo:
   n_envs: 8
-  episodes: 2400
+  episodes: 2400     # 300 PPO updates of 8 episodes
   lr: 3.0e-4
   gamma: 0.99
   lam: 0.95
@@ -39,7 +41,26 @@ ppo:
   torch_threads: 2
   curriculum: true
   curriculum_switch: 0.4
-  max_minutes: 0
+  max_minutes: 0     # wall-clock cap (0 = none)
 
-algo: ppo
+bdq:                 # segment-level Branching Dueling Double DQN (algo: bdq)
+  n_envs: 8
+  episodes: 2400
+  lr: 1.0e-4
+  gamma: 0.99
+  batch: 64
+  buffer: 12000
+  target_every: 500
+  updates_per_step: 2
+  eps_start: 1.0
+  eps_end: 0.05
+  eps_frac: 0.5
+  val_every: 5
+  val_instances: 24
+  val_size: 100
+  torch_threads: 2
+  curriculum: true
+  curriculum_switch: 0.4
+
+algo: ppo            # ppo | bdq
 seed: 0
