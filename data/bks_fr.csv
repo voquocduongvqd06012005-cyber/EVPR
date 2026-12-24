@@ -1,0 +1,57 @@
+instance,NV,TD,source
+c101_21,12,1053.83,Schneider2014 / Erdelic&Caric2022 ALNS / Keskin&Catay2016 / Goeke&Schneider2015 / Hiermann2016
+c102_21,11,1051.38,Goeke&Schneider2015 / Erdelic&Caric2022 ALNS
+c103_21,10,1034.86,Goeke&Schneider2015 / Erdelic&Caric2022 ALNS
+c104_21,10,951.57,Keskin&Catay2016 / Erdelic&Caric2022 ALNS
+c105_21,11,1075.37,Schneider2014 / Erdelic&Caric2022 ALNS / Keskin&Catay2016 / Goeke&Schneider2015 / Hiermann2016
+c106_21,11,1057.65,Goeke&Schneider2015 / Erdelic&Caric2022 ALNS / Hiermann2016 / Keskin&Catay2016
+c107_21,11,1031.56,Schneider2014 / Erdelic&Caric2022 ALNS / Keskin&Catay2016 / Goeke&Schneider2015 / Hiermann2016
+c108_21,10,1095.66,Goeke&Schneider2015
+c109_21,10,1027.10,Erdelic&Caric2022 ALNS
+c201_21,4,645.16,Schneider2014 / Erdelic&Caric2022 ALNS / Keskin&Catay2016 / Goeke&Schneider2015 / Hiermann2016
+c202_21,4,645.16,Schneider2014 / Erdelic&Caric2022 ALNS / Keskin&Catay2016 / Goeke&Schneider2015
+c203_21,4,644.98,Schneider2014 / Erdelic&Caric2022 ALNS / Keskin&Catay2016 / Goeke&Schneider2015 / Hiermann2016
+c204_21,4,636.43,Schneider2014 / Erdelic&Caric2022 ALNS / Keskin&Catay2016 / Goeke&Schneider2015
+c205_21,4,641.13,Schneider2014 / Erdelic&Caric2022 ALNS / Keskin&Catay2016 / Goeke&Schneider2015 / Hiermann2016
+c206_21,4,638.17,Schneider2014 / Erdelic&Caric2022 ALNS / Keskin&Catay2016 / Goeke&Schneider2015 / Hiermann2016
+c207_21,4,638.17,Schneider2014 / Erdelic&Caric2022 ALNS / Keskin&Catay2016 / Goeke&Schneider2015 / Hiermann2016
+c208_21,4,638.17,Schneider2014 / Erdelic&Caric2022 ALNS / Keskin&Catay2016 / Goeke&Schneider2015 / Hiermann2016
+r101_21,18,1663.04,Hiermann2019 / Erdelic&Caric2022 ALNS / Hiermann2016
+r102_21,16,1484.57,Hiermann2019
+r103_21,13,1268.88,Hiermann2019
+r104_21,11,1088.09,Erdelic&Caric2022 ALNS
+r105_21,14,1442.35,Goeke&Schneider2015
+r106_21,13,1324.10,Goeke&Schneider2015
+r107_21,12,1148.38,Hiermann2019 / Erdelic&Caric2022 ALNS
+r108_21,11,1042.63,Erdelic&Caric2022 ALNS
+r109_21,12,1261.31,Goeke&Schneider2015
+r110_21,11,1119.50,Goeke&Schneider2015
+r111_21,12,1099.53,Hiermann2019
+r112_21,11,1016.63,Goeke&Schneider2015 / Erdelic&Caric2022 ALNS
+r201_21,3,1264.32,Schiffer&Walther2018
+r202_21,3,1052.32,Schneider2014 / Erdelic&Caric2022 ALNS / Keskin&Catay2016 / Goeke&Schneider2015
+r203_21,3,895.54,Goeke&Schneider2015 / Erdelic&Caric2022 ALNS / Keskin&Catay2016
+r204_21,2,779.49,Goeke&Schneider2015 / Erdelic&Caric2022 ALNS
+r205_21,3,987.36,Goeke&Schneider2015 / Keskin&Catay2016
+r206_21,3,922.19,Goeke&Schneider2015 / Erdelic&Caric2022 ALNS
+r207_21,2,843.20,Schiffer&Walther2018
+r208_21,2,736.12,Goeke&Schneider2015 / Erdelic&Caric2022 ALNS / Keskin&Catay2016
+r209_21,3,867.05,Goeke&Schneider2015
+r210_21,3,843.65,Keskin&Catay2016
+r211_21,2,827.29,Erdelic&Caric2022 ALNS
+rc101_21,16,1723.79,Hiermann2019 / Erdelic&Caric2022 ALNS
+rc102_21,14,1552.08,Hiermann2016 / Goeke&Schneider2015
+rc103_21,13,1350.09,Goeke&Schneider2015
+rc104_21,11,1227.25,Goeke&Schneider2015
+rc105_21,14,1471.87,Erdelic&Caric2022 ALNS
+rc106_21,13,1423.27,Hiermann2019 / Erdelic&Caric2022 ALNS
+rc107_21,12,1274.25,Erdelic&Caric2022 ALNS
+rc108_21,11,1197.41,Hiermann2019 / Erdelic&Caric2022 ALNS
+rc201_21,4,1441.47,Erdelic&Caric2022 ALNS
+rc202_21,3,1408.16,Schiffer&Walther2018
+rc203_21,3,1055.19,Goeke&Schneider2015 / Erdelic&Caric2022 ALNS
+rc204_21,3,884.53,Schiffer&Walther2018
+rc205_21,3,1256.09,Erdelic&Caric2022 ALNS
+rc206_21,3,1187.72,Erdelic&Caric2022 ALNS
+rc207_21,3,985.03,Goeke&Schneider2015 / Erdelic&Caric2022 ALNS
+rc208_21,3,836.29,Goeke&Schneider2015 / Erdelic&Caric2022 ALNS

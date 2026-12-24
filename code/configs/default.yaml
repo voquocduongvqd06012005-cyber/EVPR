@@ -1,0 +1,39 @@
+# SG-ALNS-E default configuration (override with --set section.key=value)
+env:
+  variant: 1           # 1 = partial recharge (PR), 0 = full recharge (FR)
+  T: 2500              # ALNS iterations per training episode
+  K: 50                # segment length
+  sizes: [50, 100]
+  red_iters: null      # training/validation: 10n reduction iterations, no periodic reduction (env.train_red);
+                       # evaluation uses the solver default 100n + 20n every 0.1T (prereg-v3)
+  p_main: 0.7
+  energy: true         # energy features in the state
+  lam_nv: 100.0
+  battery_scale: 1.0
+  classes: null        # null = all six classes (leave-one-class-out: list the training classes)
+  use_heads: [true, true, true, true, true]
+model:
+  h: 64
+  layers: 3
+  encoder: gnn
+  prior: true
+  placebo: true
+ppo:
+  n_envs: 8
+  episodes: 2400       # 300 updates of 8 episodes
+  lr: 3.0e-4
+  gamma: 1.0           # undiscounted (paper 1 used 0.99; kept as an ablation)
+  lam: 0.95
+  clip: 0.2
+  epochs: 4
+  minibatch: 256
+  ent_start: 0.01
+  ent_end: 0.001
+  val_every: 10
+  val_instances: 16
+  val_size: 100
+  torch_threads: 2
+  curriculum: true
+  curriculum_switch: 0.4
+  max_minutes: 0
+seed: 0
