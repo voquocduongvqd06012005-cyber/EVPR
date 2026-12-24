@@ -1,8 +1,7 @@
-"""After `tune.py head` and `tune.py twophase`: list the selected constant and the best two-phase schedule of every
-head, to be re-evaluated on held-out seeds (winner's curse), in results/tune/holdout_specs_<V>.txt.
-Also listed (review 08, 2.2 items 1-2): the tuned static, tuned ALNS-RW and E-CARL-Rule configurations, which were
-selected AND scored on run seeds 0-2, and the two-phase schedule "tuned static with MIN, then SLACK from T/2", the
-progress-only schedule the rule is compared with."""
+"""After `tune.py head` and `tune.py twophase`: list the configurations to be scored again on the held-out seeds 3-4 in
+results/tune/holdout_specs_<V>.txt. These are, for every head, the best constant, the best value per instance class and
+the best two-phase schedule; the tuned static action, roulette wheel and rule, which were selected and scored on the same
+seeds 0-2; and the schedule "tuned static action with MIN, then SLACK from T/2"."""
 import os, sys
 import pandas as pd
 V = sys.argv[1]

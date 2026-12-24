@@ -1,17 +1,18 @@
-"""Offline studies on generated n = 100 instances (never on benchmarks). Score of a configuration against ALNS-KC on
-the same instance and seed: 100 * dNV + 100 * dTD / TD_kc (positive = better than KC; one vehicle outweighs any
-distance change, N1). Columns nvg = NV_kc - NV and tdg = 100 dTD / TD_kc keep the two components.
+"""Headroom analysis and tuning of the baselines, on generated instances with 100 customers (never on the benchmark).
+Score of a configuration against ALNS-KC on the same instance and seed: 100 * dNV + 100 * dTD / TD_kc (positive = better
+than ALNS-KC; one vehicle outweighs any distance change). Columns nvg = NV_kc - NV and tdg = 100 dTD / TD_kc keep the
+two components. A head is a control lever a1..a5; the expert action is the one that reproduces ALNS-KC.
 
-python scripts/tune.py head PR         # E5 (i): every value of every head, other heads at the expert action
-python scripts/tune.py twophase PR     # E5 (iii): two-phase schedules (switch at T/2) of every head; a1 over its 4 best
-                                       # values in `head` and the expert roulette wheel (25 schedules)
-python scripts/tune.py rule PR         # N2: thresholds of the state-dependent rule on top of the tuned static action
-python scripts/tune.py static2 PR      # tuned static, stage 2: full factorial of the 2 best values per head
-python scripts/tune.py rw PR           # tuned ALNS-RW grid (12 configurations)
-python scripts/tune.py holdout PR      # re-evaluate the selected constants / schedules on held-out seeds 3-4
-python scripts/tune.py battery PR <s>  # E10: head a4 constants and the expert on instances with battery scale s
-python scripts/tune.py redsched PR     # E5r (review 10, H2): KC with the reduction schedules early / late / none
-                                       # (alns.RED_SCHEDS), seeds 0-4; oracle by class chosen on 0-2, measured on 3-4
+python scripts/tune.py head PR         # every value of every head, the other heads at the expert action
+python scripts/tune.py twophase PR     # two-phase schedules (switch at T/2) of every head; a1 over its 4 best values in
+                                       # `head` and the expert roulette wheel (25 schedules)
+python scripts/tune.py static2 PR      # tuned static action: full factorial of the 2 best values per head
+python scripts/tune.py rw PR           # tuned roulette wheel (12 configurations)
+python scripts/tune.py rule PR         # tuned rule: thresholds of the state-dependent rule on the tuned static action
+python scripts/tune.py holdout PR      # the selected constants and schedules again, on the held-out seeds 3-4
+python scripts/tune.py battery PR <s>  # the constant values of a4 on instances with battery scale s
+python scripts/tune.py redsched PR     # timing of the route minimisation: ALNS-KC with alns.RED_SCHEDS (early, late,
+                                       # none), seeds 0-4; oracle by class chosen on seeds 0-2, scored on 3-4
 Instances: 24 = 4 per class (R1, R2, C1, C2, RC1, RC2), generator seeds 90000+i; run seeds 0-2.
 """
 import itertools, json, os, sys, time
@@ -29,13 +30,13 @@ LAM_NV = 100.0
 
 def rank_desc(s, order):
     """Scores sorted best first; ties keep the grid order (smaller thresholds / values first), so that the selection
-    does not depend on an unstable sort (review 08)."""
+    does not depend on an unstable sort."""
     pos = {sp: i for i, sp in enumerate(order)}
     return s.iloc[np.lexsort((s.index.map(lambda x: pos.get(x, len(pos))).values, -s.values))]
 
 
 def make_inst(i, scale=1.0):
-    from sgalnse.instance import generate
+    from ecarl.instance import generate
     c = CLASSES[i % 6]
     rng = np.random.default_rng(90000 + i)
     return generate(100, c[:-1], c[-1] == "2", rng, name=f"tune{i}_{c}", battery_scale=scale)
@@ -43,10 +44,10 @@ def make_inst(i, scale=1.0):
 
 def feasible(i, scale=1.0):
     """Same rule as the training draws (instance.random_instance): an instance on which the greedy start cannot insert
-    every customer is dropped. Checked under FR and under every PR charging policy, since the specs vary a4. Only the
-    battery runs (scale < 1) lose instances; at scale 1 all 24 pass (docs/08 §8.10)."""
-    from sgalnse.alns import greedy_start, make_cfg
-    from sgalnse import core as C
+    every customer is dropped. Checked under FR and under every PR recharging policy, since the specs vary a4. Only the
+    battery runs (scale < 1) lose instances; at scale 1 all 24 pass."""
+    from ecarl.alns import greedy_start, make_cfg
+    from ecarl import core as C
     inst = make_inst(i, scale)
     try:
         greedy_start(inst, make_cfg(0, C.P_FULL, 0))
@@ -62,7 +63,7 @@ _IC = {}
 
 def job(args):
     spec, i, seed, variant, scale = args
-    from sgalnse.methods import run_method
+    from ecarl.methods import run_method
     key = (i, scale)
     if key not in _IC:
         _IC[key] = make_inst(i, scale)

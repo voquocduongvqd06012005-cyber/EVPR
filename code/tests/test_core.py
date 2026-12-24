@@ -1,4 +1,4 @@
-"""E0: correctness tests of the E-VRPTW core.
+"""Correctness tests of the E-VRPTW solver.
 
 1. SLACK decides feasibility of a fixed sequence exactly: compared with an LP over the recharged amounts on routes
    perturbed from ALNS solutions (partial recharging).
@@ -6,27 +6,26 @@
 3. Tier-1 filter of the insertion test never rejects an insertion that is feasible under FULL, MIN or BUFFER
    (energy rejections excepted, they are exact). Under SLACK the filter is heuristic; its rejections are reported.
 4. Solutions of short ALNS runs pass the independent checker, for both variants and all policies.
-5. Local search, ejection-pool reduction and squeeze (prereg-v3) applied to plain-ALNS solutions: the result passes
-   the independent checker, the local search never worsens the objective, the reduction never adds a vehicle, and a
-   successful squeeze of a destroyed-and-repaired copy keeps the fleet of the reduced solution.
-Prints a summary; exits with status 1 on any failure. Under pytest: test_core runs the five checks.
-The log read by write_numbers.py: python tests/test_core.py > logs/test_core.log (run_all.sh does this).
+5. Local search, ejection pool and squeeze applied to solutions of the plain ALNS: the result passes the independent
+   checker, the local search never worsens the objective, the ejection pool never adds a vehicle, and a successful
+   squeeze of a destroyed-and-repaired copy keeps the fleet of the reduced solution.
+Run from code/:  python tests/test_core.py  (prints a summary; exits with status 1 on any failure) or  pytest tests
 """
 import os, sys, glob
 import numpy as np
 from scipy.optimize import linprog
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from sgalnse.instance import read_schneider, check_solution
-from sgalnse import core as C
-from sgalnse.alns import run_baseline, make_cfg, alloc_state, state_routes
+from ecarl.instance import read_schneider, check_solution
+from ecarl import core as C
+from ecarl.alns import run_baseline, make_cfg, state_routes
 
 DATA = os.path.join(os.path.dirname(__file__), "..", "..", "data", "schneider")
 
 
 def lp_feasible(inst, seq):
     """LP over start times b_1..b_{m+1} and amounts delta at stations (partial recharging). The load is checked
-    first, with the tolerance of core.simulate: it does not depend on charging, and without it a perturbed route that
-    only exceeds the capacity counts as a disagreement (rc103_21 under the rejected S1 trial, docs/08 8.12)."""
+    first, with the tolerance of core.simulate: it does not depend on recharging, and without it a perturbed route that
+    only exceeds the capacity would count as a disagreement."""
     if sum(inst.dem[c] for c in seq if c <= inst.n) > inst.cap + C.EPS:
         return False
     m = len(seq)

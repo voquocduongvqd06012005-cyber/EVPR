@@ -1,16 +1,16 @@
-"""Write the 24 generated test instances (seeds 70000+i, 4 per class, n = 100) at a battery scale, in the Schneider
-format, for E10:  python scripts/write_gen.py 0.8 -> ../data/gen_b0.8/"""
+"""Write the 24 generated test instances (seeds 70000+i, 4 per class, 100 customers) at a battery scale, in the format of
+the benchmark:  python scripts/write_gen.py 0.8 -> ../data/gen_b0.8/"""
 import os, sys
 import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from sgalnse.instance import generate
-from sgalnse.alns import greedy_start, make_cfg
-from sgalnse import core as C
+from ecarl.instance import generate
+from ecarl.alns import greedy_start, make_cfg
+from ecarl import core as C
 
 
 def feasible(inst):
-    """Drop an instance on which the greedy start cannot insert every customer (FR, or PR under any charging policy):
-    the same rule as the training draws (docs/08 §8.10). Only tight batteries (scale < 1) lose instances."""
+    """Drop an instance on which the greedy start cannot insert every customer (FR, or PR under any recharging policy):
+    the same rule as the training draws. Only tight batteries (scale < 1) lose instances."""
     try:
         greedy_start(inst, make_cfg(0, C.P_FULL, 0))
         for p in range(4):
@@ -18,6 +18,7 @@ def feasible(inst):
     except RuntimeError:
         return False
     return True
+
 
 CLASSES = ["R1", "R2", "C1", "C2", "RC1", "RC2"]
 scale = float(sys.argv[1])

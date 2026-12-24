@@ -1,37 +1,32 @@
-"""H1 (review 10, 3.2; docs/08 8.12): headroom of the classical ALNS levers a1-a5 against the strength of the base
-solver. Data: the E5 runs on the 24 generated tuning instances of three solvers: prereg-v2.1 (no ejection pool, no
-local search; results_prereg_v2_1/), prereg-v3 (ejection pool, squeeze, local search on every candidate;
-results_prereg_v3/) and prereg-v3.1 (results/). Score of a run = 100 dNV + 100 dTD / TD against ALNS-KC on the same
-instance and seed (positive = better), as in tune.py; one vehicle = 100 score points. Per lever, variant and solver:
-  holdout  gate-2 headroom, measured as gate 2 (primary): the class oracle or the two-phase schedule chosen on seeds
-           0-2 by analyze_tune.py, scored on the held-out seeds 3-4 against the best constant chosen on seeds 0-2;
-           per instance, mean over the two seeds (mean over instances = the gate-2 headroom of e5_summary.json);
-  cv       class-oracle headroom cross-validated over the `head` seeds 0-2 (secondary, available for every round):
-           best constant and best value per instance class chosen on two seeds, scored on the third, rotating;
-  spread   range of the mean `head` score over the lever's constant values (how much the setting matters at all).
-Test: Wilcoxon signed-rank over the 24 instances, prereg-v2.1 against prereg-v3.1 and prereg-v3 against prereg-v3.1,
-two-sided, for each measure; Holm over the levers of a variant, separately for each comparison and measure.
-Also, from the E1 runs of ALNS-KC on the benchmark (56 instances x 5 seeds, T = 5000), how much of the fleet the start
-phase fixes: greedy fleet, fleet after the start and route-removal phase (first trace point), final fleet, and the share
-of runs whose main phase lowers the fleet.
-Writes results/h1_summary.json, ../paper/generated/tab_h1.tex, ../paper/generated/h1_numbers.tex (macros) and
-../paper/figures/f9_h1.pdf.
+"""Headroom of the control levers against the strength of the base solver (Sect. 5.4, Fig. 3). Run from code/; writes
+results/h1_summary.json.
+
+Data: the headroom runs on the 24 generated tuning instances with three solvers: v2.1 (no ejection pool, no local search;
+results_v2_1/), v3 (ejection pool, squeeze, local search on every candidate; results_v3/) and v3.1 (results/). Score of a
+run = 100 dNV + 100 dTD / TD against ALNS-KC on the same instance and seed (positive = better), as in tune.py; one
+vehicle = 100 points. Per lever, variant and solver:
+  holdout  registered headroom, as in Gate 2: the class oracle or the two-phase schedule chosen on seeds 0-2 by
+           analyze_tune.py, scored on the held-out seeds 3-4 against the best constant chosen on seeds 0-2; per instance,
+           mean over the two seeds;
+  cv       class-oracle headroom cross-validated over the seeds 0-2 of `tune.py head` (available for every version): best
+           constant and best value per instance class chosen on two seeds, scored on the third, rotating;
+  spread   range of the mean score over the constant values of the lever (how much the setting matters at all).
+Tests: Wilcoxon signed-rank over the 24 instances, v2.1 against v3.1 and v3 against v3.1, two-sided, for each measure;
+Holm over the levers of a variant, separately for each comparison and measure.
+fleet_phase: from the Gate 1 runs of ALNS-KC on the benchmark, the fleet of the greedy start, after the first route
+minimisation (first trace point) and at the end, and the share of runs whose main phase lowers the fleet.
 """
 import json, os
 import numpy as np
 import pandas as pd
 from scipy.stats import wilcoxon, t as student
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 
-ROUNDS = (("v2.1", "results_prereg_v2_1"), ("v3", "results_prereg_v3"), ("v3.1", "results"))
+ROUNDS = (("v2.1", "results_v2_1"), ("v3", "results_v3"), ("v3.1", "results"))
 TAGS = [t for t, _ in ROUNDS]
 COMPARE = (("v2.1", "v3.1"), ("v3", "v3.1"))
 MEASURES = ("holdout", "cv")
 EXPERT = (18, 4, 1, 1, 0)
 HEADS = ("a1 operators", "a2 destroy scale", "a3 temperature", "a4 recharging", "a5 station rule")
-NV_MARGIN = 0.1
 COLS = ["score", "nvg", "tdg"]
 
 
@@ -156,7 +151,7 @@ for V in ("PR", "FR"):
 
 
 def fleet_phase(d):
-    """ALNS-KC on the benchmark (E1): fleet of the greedy start, after the start phase, at the end."""
+    """ALNS-KC on the benchmark (Gate 1 runs): fleet of the greedy start, after the start phase, at the end."""
     fn = f"{d}/e1.csv"
     if not os.path.exists(fn):
         return {}
@@ -185,98 +180,3 @@ for V in ("PR", "FR"):
                  if f"{m}:{a}_vs_{b}" in r]
         print(V, r["lever"][:14].ljust(14), " | ".join(cells), " | ", ", ".join(tests))
 print("best lever (held-out):", out.get("best_lever"))
-
-# ---------------------------------------------------------------- table (body rows; the paper sets the header)
-# Lever | per round: spread, held-out headroom | Holm p, v2.1 vs v3.1 (held-out)
-lines = ["% AUTO-GENERATED by scripts/analyze_h1.py"]
-sg = lambda v, d=1: f"$0.{'0' * d}$" if round(v, d) == 0 else f"${v:+.{d}f}$"   # signed, real minus sign
-f1 = sg
-for V in ("PR", "FR"):
-    if V not in out:
-        continue
-    if len(lines) > 1:
-        lines.append("\\midrule")
-    for j, (k, r) in enumerate(out[V].items()):
-        cells = [V if j == 0 else "", f"$a^{int(k) + 1}$"]
-        for tag in TAGS:
-            q = r.get(tag)
-            cells += ([f"{q['spread']:.1f}", f1(q["holdout"]["mean"]) if "holdout" in q else "--"] if q else ["--", "--"])
-        c = r.get("holdout:v2.1_vs_v3.1")
-        cells.append(f"{c['p_holm']:.2f}" if c else "--")
-        lines.append(" & ".join(cells) + "\\\\")
-os.makedirs("../paper/generated", exist_ok=True)
-open("../paper/generated/tab_h1.tex", "w").write("\n".join(lines) + "\n")
-
-# ---------------------------------------------------------------- macros (names: letters only)
-RN = {"v2.1": "Basic", "v3": "Mid", "v3.1": "Final"}
-LN = ("Op", "Ds", "Temp", "Chg", "Stn")
-mac = {}
-for V in ("PR", "FR"):
-    for k, r in out.get(V, {}).items():
-        L = LN[int(k)]
-        for tag in TAGS:
-            q, R = r.get(tag), RN[tag]
-            ho = (q or {}).get("holdout")
-            mac[f"sp{L}{R}{V}"] = f"{q['spread']:.1f}" if q else "--"
-            mac[f"ho{L}{R}{V}"] = f1(ho["mean"]) if ho else "--"
-            mac[f"hoNv{L}{R}{V}"] = sg(ho["nv"], 3) if ho else "--"
-            mac[f"hoCi{L}{R}{V}"] = f"[{sg(ho['lo'])}, {sg(ho['hi'])}]" if ho else "--"
-    ps = [r["holdout:v2.1_vs_v3.1"]["p_holm"] for r in out.get(V, {}).values() if "holdout:v2.1_vs_v3.1" in r]
-    mac[f"hOneP{V}"] = f"{min(ps):.2f}" if ps else "--"
-    for tag in TAGS:
-        b = out.get("best_lever", {}).get(V, {}).get(tag)
-        mac[f"hoMax{RN[tag]}{V}"] = sg(b["headroom"], 2) if b else "--"
-        mac[f"hoMaxLever{RN[tag]}{V}"] = f"$a^{HEADS.index(b['lever']) + 1}$" if b else "--"
-for tag in TAGS:
-    nvs = [r[tag]["holdout"]["nv"] for V in ("PR", "FR") for r in out.get(V, {}).values()
-           if tag in r and "holdout" in r[tag]]
-    mac[f"hoNvMax{RN[tag]}"] = f"{max(nvs):.3f}" if nvs else "--"
-    for V, f in out["fleet_phase"].get(tag, {}).items():
-        mac[f"flGreedy{RN[tag]}{V}"], mac[f"flStart{RN[tag]}{V}"] = f"{f['greedy']:.2f}", f"{f['start']:.2f}"
-        mac[f"flFinal{RN[tag]}{V}"], mac[f"flCut{RN[tag]}{V}"] = f"{f['final']:.2f}", f"{f['cut']:.0f}"
-# E5r of the final solver (H2): reduction timing, class oracle over early / late / no periodic calls (seeds 3-4)
-if os.path.exists("results/tune/redsched_PR.json"):
-    rs = json.load(open("results/tune/redsched_PR.json"))
-    t = pd.read_csv("results/tune/redsched_PR.csv")
-    nn = t[t.spec == "kcr:none"]
-    mac.update(rsNv=sg(rs["dnv"], 3), rsTd=sg(rs["dtd"], 2), rsRuns=str(rs["runs"]),
-               rsNoneWorse=str(int((nn.nvg < 0).sum())), rsNoneRuns=str(len(nn)))
-open("../paper/generated/h1_numbers.tex", "w").write(
-    "% AUTO-GENERATED by scripts/analyze_h1.py\n" + "".join(f"\\newcommand{{\\{k}}}{{{v}}}\n" for k, v in mac.items()))
-
-# ---------------------------------------------------------------- figure F9: held-out headroom by lever and solver
-TW = 4.6
-LABEL = {"v2.1": "Basic (no EP, no LS)", "v3": "+EP, LS", "v3.1": "Final"}
-S1, S2, S3 = "#257de0", "#f47230", "#00b894"         # categorical slots 1-3 of make_figures.py, fixed order
-INK, INK2, GRID = "#191919", "#666666", "#e6e6e6"
-plt.rcParams.update({"font.family": "serif", "font.size": 8, "axes.edgecolor": INK2, "axes.labelcolor": INK,
-                     "xtick.color": INK2, "ytick.color": INK2, "axes.spines.top": False, "axes.spines.right": False,
-                     "axes.grid": True, "grid.color": GRID, "grid.linewidth": 0.5, "axes.axisbelow": True,
-                     "legend.frameon": False, "pdf.fonttype": 42})
-fig, axes = plt.subplots(1, 2, figsize=(TW, 2.2), sharey=True, gridspec_kw=dict(width_ratios=[5, 4]))
-for ax, V in zip(axes, ("PR", "FR")):
-    res = out.get(V, {})
-    ks = list(res)
-    x = np.arange(len(ks))
-    for j, (tag, col, hatch) in enumerate(zip(TAGS, (S1, S2, S3), ("", "//", ".."))):
-        get = lambda k, f: res[k][tag]["holdout"][f] if tag in res[k] and "holdout" in res[k][tag] else np.nan
-        m, lo, hi = ([get(k, f) for k in ks] for f in ("mean", "lo", "hi"))
-        xx = x + (j - 1) * 0.27
-        ax.bar(xx, m, 0.25, color=col, hatch=hatch, edgecolor="white", linewidth=0.8, label=LABEL[tag])
-        ax.errorbar(xx, m, yerr=[np.subtract(m, lo), np.subtract(hi, m)], fmt="none", ecolor=INK, elinewidth=0.6,
-                    capsize=1.5)
-        for xi, mi in zip(xx, m):                         # a round without held-out runs is marked, not left blank
-            if np.isnan(mi):
-                ax.text(xi, 0.4, "n/a", rotation=90, ha="center", va="bottom", color=INK2, fontsize=5.5)
-    ax.axhline(100 * NV_MARGIN, color=INK2, lw=0.8, ls="--")
-    ax.axhline(0, color=INK2, lw=0.6)
-    ax.set_xticks(x, [f"$a^{int(k) + 1}$" for k in ks])
-    ax.set_title(V, fontsize=8, color=INK)
-axes[1].text(1.01, 100 * NV_MARGIN, "0.1 vehicle", transform=axes[1].get_yaxis_transform(), ha="left", va="center",
-             color=INK2, fontsize=7)
-axes[0].set_ylabel("Held-out headroom (score)")
-h, l = axes[0].get_legend_handles_labels()
-fig.legend(h, l, loc="lower center", bbox_to_anchor=(0.5, 0.98), ncol=3, fontsize=7, handlelength=1.4)
-os.makedirs("../paper/figures", exist_ok=True)
-fig.savefig("../paper/figures/f9_h1.pdf", bbox_inches="tight")
-print("wrote results/h1_summary.json, ../paper/generated/tab_h1.tex, ../paper/figures/f9_h1.pdf")

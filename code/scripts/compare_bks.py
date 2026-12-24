@@ -1,18 +1,17 @@
-"""Our results against the BKS and against published methods (layout of Table 2 / Fig. 2 of the SG-ALNS paper).
+"""Our runs against the best-known solutions (BKS) and published methods, on the benchmark (Sect. 5.1).
 
-python scripts/compare_bks.py --runs results/e1.csv:kc="ALNS-KC (ours)" [results/e1_long.csv:kc="ALNS-KC, 25k iterations (ours)"]
-                              [results/e4.csv:sg:pr_s0=E-CARL ...]  (labels must be distinct and contain no "=")
-                              [--variants FR PR] [--name lit]
+python scripts/compare_bks.py --name lit_e1 --runs results/e1.csv:kc="ALNS-KC (ours)" \
+       results/e1_long.csv:kc="ALNS-KC, 25k iterations (ours)"        (labels must be distinct and contain no "=")
 
-Outputs results/<name>.md (report), results/<name>.json, results/<name>_instances.csv (one row per instance and
-method), ../paper/generated/tab_<name>_{FR,PR}.tex and ../paper/figures/f8_<name>.pdf.
+Outputs results/<name>.md (report), results/<name>.json and results/<name>_instances.csv (one row per instance and
+method).
 
-Conventions (as in the sources): hierarchical objective, vehicles first, then distance. Published values are the best
-solution each paper reports per instance, so the like-for-like comparison is our best of the seeds; the mean over seeds
-(± sd of the per-seed totals) is reported as well, as in the SG-ALNS paper. Gap = TD gap to the BKS over the instances
-(best) or runs (mean) that reach the BKS fleet. A tie is a distance within 0.01 (sources print two decimals).
-W/T/L: our best against a published method, lexicographic (NV, TD); p = two-sided sign test on W vs L, Holm over the
-methods of one variant. Run times are not compared: the sources use other machines and much larger budgets.
+Conventions, as in the sources: vehicles first, then distance. Published values are the best solution each paper reports
+per instance, so the like-for-like comparison is our best of the seeds; the mean over the seeds (± sd of the per-seed
+totals) is reported as well. Gap = distance gap to the BKS over the instances (best) or runs (mean) that reach the BKS
+fleet. A tie is a distance within 0.01 (the sources print two decimals). W/T/L: our best against a published method,
+lexicographic (NV, TD); p = two-sided sign test on W against L, Holm over the methods of one variant. Run times are not
+compared: the sources use other machines and much larger budgets.
 """
 import argparse, json, os, re, sys
 sys.stdout.reconfigure(encoding="utf-8")
@@ -129,15 +128,12 @@ def main():
                                         float(sum(sol[i][1] for i in bks.index if cls(i) == c))) for c in CLASSES}
         out[v] = dict(rows=rows, wtl=wtl, per_class=per_cls)
         md += report_md(v, rows, wtl, per_cls)
-        write_tex(v, rows, wtl, a.name)
     os.makedirs("results", exist_ok=True)
     json.dump(out, open(f"results/{a.name}.json", "w"), indent=1)
     pd.DataFrame(inst_rows).to_csv(f"results/{a.name}_instances.csv", index=False)
     open(f"results/{a.name}.md", "w", encoding="utf-8").write("\n".join(md) + "\n")
-    figure(out, a.name)
     print("\n".join(md))
-    print(f"-> results/{a.name}.md, .json, _instances.csv; ../paper/generated/tab_{a.name}_*.tex; "
-          f"../paper/figures/f8_{a.name}.pdf")
+    print(f"-> results/{a.name}.md, .json, _instances.csv")
 
 
 def f2(x, d=2):
@@ -171,84 +167,6 @@ def report_md(v, rows, wtl, per_cls):
     for m, d in per_cls.items():
         L.append(f"| {m} | " + " | ".join(f"{d[c][0]} / {d[c][1]:,.1f}" for c in CLASSES) + " |")
     return L + [""]
-
-
-def tex_label(s):
-    return s.replace("&", r"\&").replace("ć", r"\'c").replace("Ç", r"\c{C}")
-
-
-def write_tex(v, rows, wtl, name):
-    os.makedirs("../paper/generated", exist_ok=True)
-    first = next(iter(wtl.values()), None)
-    w = {r["ref"]: r for r in first} if first else {}
-    lines = [r"\begin{tabular}{lrrrrrl}", r"\hline",
-             r"Method & CNV & $\Delta$CNV & CTD & \#BKS & Gap\,\% & W/T/L \\", r"\hline"]
-    for r in rows:
-        k = r.get("key", "BKS")
-        wl = f"{w[k]['W']}/{w[k]['T']}/{w[k]['L']}" if k in w and r["kind"] != "ours" else "–"
-        lab = tex_label(r["method"]) + (r" (best)" if r["kind"] == "ours" else "")
-        lines.append(f"{lab} & {r['CNV']} & {r['dCNV']:+d} & {r['CTD']:,.2f} & {r['n_bks']} & "
-                     f"{'–' if np.isnan(r['gap']) else f'{r['gap']:.2f}'} & {wl} \\\\")
-        if r["kind"] == "ours":
-            lines.append(f"{tex_label(r['method'])} (mean $\\pm$ sd) & {r['CNV_mean']:.1f}$\\pm${r['CNV_sd']:.1f} & "
-                         f"{r['CNV_mean'] - rows[0]['CNV']:+.1f} & {r['CTD_mean']:,.0f}$\\pm${r['CTD_sd']:.0f} & – & "
-                         f"{r['gap_runs']:.2f} & – \\\\")
-    lines += [r"\hline", r"\end{tabular}"]
-    open(f"../paper/generated/tab_{name}_{v}.tex", "w", encoding="utf-8").write("\n".join(lines) + "\n")
-
-
-def figure(out, name):
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    S1, OTHER, INK, INK2, GRID = "#257de0", "#bdbdbd", "#191919", "#666666", "#e6e6e6"
-    WIN, TIE, LOSS = "#257de0", "#d9d9d9", "#f47230"
-    plt.rcParams.update({"font.family": "serif", "font.size": 7, "axes.edgecolor": INK2, "axes.labelcolor": INK,
-                         "xtick.color": INK2, "ytick.color": INK2, "axes.spines.top": False,
-                         "axes.spines.right": False, "axes.grid": True, "grid.color": GRID, "grid.linewidth": 0.5,
-                         "axes.axisbelow": True, "legend.frameon": False, "pdf.fonttype": 42})
-    vs = list(out)
-    fig, ax = plt.subplots(len(vs), 3, figsize=(4.6, 2.9 * len(vs)), squeeze=False)
-    for k, v in enumerate(vs):
-        rows = [r for r in out[v]["rows"] if r["kind"] != "bks"]
-        names = [r["method"].replace(" (", "\n(") for r in rows]
-        col = [S1 if r["kind"] == "ours" else OTHER for r in rows]
-        y = np.arange(len(rows))
-        for j, (key, lab) in enumerate([("dCNV", "CNV − BKS (vehicles)"), ("gap", "Gap to BKS at BKS fleet (%)")]):
-            vals = [r[key] for r in rows]
-            ax[k, j].barh(y, vals, color=col, height=0.6, edgecolor="white", linewidth=1)
-            for yy, x in zip(y, vals):
-                ax[k, j].text(x, yy, f" {x:+d}" if key == "dCNV" else f" {x:.2f}", va="center", fontsize=7,
-                              color=INK)
-            ax[k, j].set_yticks(y, names if j == 0 else [""] * len(y))
-            ax[k, j].invert_yaxis()
-            ax[k, j].axvline(0, color=INK2, lw=0.8)
-            ax[k, j].set_xlabel(lab)
-            ax[k, j].margins(x=0.25)
-        first = next(iter(out[v]["wtl"].items()), None)
-        a3 = ax[k, 2]
-        if first:
-            lab, res = first
-            res = [r for r in res if r["ref"] != "BKS"]
-            yy = np.arange(len(res))
-            Wv = np.array([r["W"] for r in res]); Tv = np.array([r["T"] for r in res]); Lv = np.array([r["L"] for r in res])
-            a3.barh(yy, Wv, color=WIN, height=0.6, label="win", edgecolor="white", linewidth=1)
-            a3.barh(yy, Tv, left=Wv, color=TIE, height=0.6, label="tie", edgecolor="white", linewidth=1)
-            a3.barh(yy, Lv, left=Wv + Tv, color=LOSS, height=0.6, label="loss", hatch="//", edgecolor="white",
-                    linewidth=1)
-            for i, r in enumerate(res):
-                a3.text(56.5, i, f"{r['W']}/{r['T']}/{r['L']}", va="center", fontsize=7, color=INK)
-            a3.set_yticks(yy, [LABEL[r["ref"]].replace(" (", "\n(") for r in res])
-            a3.invert_yaxis()
-            a3.set_xlim(0, 70)
-            a3.set_xlabel(f"{lab} (best) vs. published: instances")
-            a3.legend(loc="lower center", bbox_to_anchor=(0.4, 1.0), ncol=3, fontsize=7)
-        ax[k, 0].set_title(f"{v}", loc="left", fontsize=9, color=INK)
-    fig.tight_layout()
-    os.makedirs("../paper/figures", exist_ok=True)
-    fig.savefig(f"../paper/figures/f8_{name}.pdf", bbox_inches="tight")
-    fig.savefig(f"results/f8_{name}.png", dpi=160, bbox_inches="tight")
-    plt.close(fig)
 
 
 if __name__ == "__main__":

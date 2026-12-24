@@ -1,7 +1,7 @@
 {
  "rounds": {
-  "v2.1": "results_prereg_v2_1",
-  "v3": "results_prereg_v3",
+  "v2.1": "results_v2_1",
+  "v3": "results_v3",
   "v3.1": "results"
  },
  "PR": {

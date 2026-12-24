@@ -1,14 +1,14 @@
-# SG-ALNS-E default configuration (override with --set section.key=value)
+# E-CARL default configuration (override with --set section.key=value)
 env:
   variant: 1           # 1 = partial recharge (PR), 0 = full recharge (FR)
   T: 2500              # ALNS iterations per training episode
   K: 50                # segment length
   sizes: [50, 100]
-  red_iters: null      # training/validation: 10n reduction iterations, no periodic reduction (env.train_red);
-                       # evaluation uses the solver default 100n + 20n every 0.1T (prereg-v3)
-  p_main: 0.7
+  red_iters: null      # route minimisation in training and validation: null = 10n pool removals at the start, no
+                       # periodic calls (env.train_red); evaluation uses the solver default (alns.RED_*)
+  p_main: 0.7          # probability of each operator chosen by a1 (the others share the rest)
   energy: true         # energy features in the state
-  lam_nv: 100.0
+  lam_nv: 100.0        # reward of one vehicle saved
   battery_scale: 1.0
   classes: null        # null = all six classes (leave-one-class-out: list the training classes)
   use_heads: [true, true, true, true, true]
@@ -17,12 +17,12 @@ model:
   layers: 3
   encoder: gnn
   prior: true
-  placebo: true
+  placebo: true        # a sixth action head that the ALNS ignores
 ppo:
   n_envs: 8
   episodes: 2400       # 300 updates of 8 episodes
   lr: 3.0e-4
-  gamma: 1.0           # undiscounted (paper 1 used 0.99; kept as an ablation)
+  gamma: 1.0           # undiscounted
   lam: 0.95
   clip: 0.2
   epochs: 4

@@ -1,10 +1,10 @@
-"""E1: ALNS-KC against the BKS (FR, PR), gate 1, A/A test and the TD equivalence margin (decision D1).
-Writes results/e1_summary.csv and results/gates.json (gate 1 and the margin are fixed here, before training)."""
+"""Gate 1: ALNS-KC against the best-known solutions (FR, PR), the A/A test and the distance margin of the equivalence
+tests. Reads results/e1*.csv (run_e1.sh); writes results/e1_summary.csv and results/gates.json, before any training."""
 import json, os, sys
 import numpy as np
 import pandas as pd
 sys.path.insert(0, os.path.dirname(__file__))
-from stats import hier_compare, tost
+from stats import hier_compare
 
 R = "results"
 e1 = pd.read_csv(f"{R}/e1.csv")
@@ -39,7 +39,7 @@ if os.path.exists(f"{R}/e1_aa.csv"):
         h = hier_compare(A.NV.mean(), A.TD.mean(), B.NV.mean(), B.TD.mean(),
                          runsA=e1[e1.variant == v], runsB=aa[aa.variant == v])
         gates[v]["aa"] = {k: (list(x) if isinstance(x, tuple) else x) for k, x in h.items()}
-    # D1: TD margin 0.5 % if the A/A 90 % CI half-width is below 0.25 % in both variants, else 1 %
+    # distance margin: 0.5 % if the A/A 90 % CI half-width is below 0.25 % in both variants, else 1 %
     hw = max((gates[v]["aa"]["tost_td_ci"][1] - gates[v]["aa"]["tost_td_ci"][0]) / 2 for v in ("FR", "PR"))
     gates["td_margin"] = 0.5 if hw < 0.25 else 1.0
     gates["aa_td_halfwidth"] = float(hw)

@@ -1,9 +1,9 @@
-"""E5 headroom by action component and gate 2, from results/tune/*. Score = 100 dNV + 100 dTD/TD vs ALNS-KC per
-(instance, seed), so that one vehicle outweighs any distance change (N1); it ranks configurations. Gate 2 is
-hierarchical, with the TOST margins: the held-out headroom of a4 (PR) passes if it saves at least 0.1 vehicle per
-instance, or if it stays within 0.1 vehicle and saves at least td_margin % distance (td_margin from the A/A test).
+"""Headroom of every control lever and Gate 2, from results/tune/*. Score = 100 dNV + 100 dTD / TD against ALNS-KC per
+(instance, seed), so that one vehicle outweighs any distance change; it ranks the configurations. Gate 2 is
+hierarchical, with the margins of the equivalence tests: the held-out headroom of a4 (PR) passes if it saves at least 0.1
+vehicle per instance, or if it stays within 0.1 vehicle and saves at least td_margin % distance (from the A/A test).
 Writes results/e5_summary.json."""
-import json, os, sys
+import json, os
 import numpy as np
 import pandas as pd
 D = "results/tune"
@@ -35,6 +35,8 @@ NV_MARGIN = 0.1
 
 def gate_pass(h_nv, h_td):
     return bool(h_nv >= NV_MARGIN or (h_nv > -NV_MARGIN and h_td >= margin))
+
+
 for V in ("PR", "FR"):
     if not os.path.exists(f"{D}/head_{V}.csv"):
         continue

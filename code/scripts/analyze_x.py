@@ -1,20 +1,20 @@
-"""Exploratory E-CARL on the prereg-v3.1 solver (docs/08 8.12, decision of 17/12/2026). Gate 2 was not met and E5r was
-small, so the protocol trains no policy (outcome B); E-CARL was trained anyway with the preregistered recipe
-(configs/default.yaml, scripts/train.py), PR only, training seeds 0-2 (models xpr_s0-2). Reported as exploratory: none
-of these tests belongs to a preregistered Holm family. Run from code/ (or pass another results directory).
-  E4x (benchmark, run seeds 0-4; results/e4x.csv against results/e4.csv): E-CARL per instance = mean over its 3
-      training seeds x 5 run seeds, against ALNS-KC, tuned ALNS-RW, tuned static, ALNS-OptC and the tuned rule,
-      hierarchical as in analyze_main.py (vehicles per instance, then distance at the same modal fleet), two-sided, Holm
-      over these baselines; each training seed against ALNS-KC as well.
-  Marginal shuffle (results/e4xs.csv): each training seed against itself with head a4 (recharging) or a5 (station rule)
-      drawn from its marginal action distribution on the benchmark (scripts/marginals.py). No difference means that the
-      state-dependent choice of that head adds nothing: for it, the policy acts as a randomised fixed configuration.
-  Actions over all decisions on the benchmark, per head: distribution, modal value and its share, share of the expert
-      (ALNS-KC) action, switch rate between consecutive decisions, share of runs that keep one value throughout.
--> results/x_summary{X_TAG}.json, ../paper/generated/tab_x_e4{X_TAG}.tex (GEN_DIR; body rows) and
-../paper/generated/x_numbers{X_TAG}.tex (macros: prefix xFinal for prereg-v3.1, xBasic for X_TAG=_v21_*).
-X_VARIANT (default PR) selects the variant. Without e4x.csv / e4xs.csv the policies and their shuffles are read from
-e4.csv, as in the rounds where E-CARL was part of E4 (prereg-v2.1: analyze_x.py results_prereg_v2_1 with X_TAG)."""
+"""E-CARL on the benchmark (Table 3 and Sect. 5.5), PR. Run from code/; writes <results>/x_summary.json.
+
+python scripts/analyze_x.py                  # final solver: results/, three training seeds (models xpr_s0-2)
+python scripts/analyze_x.py results_v2_1     # solver v2.1, five training seeds (models pr_s0-4)
+
+Gate 2 was not passed, so the protocol prescribed no training; the policies of the final solver were trained as an
+exploratory check, and these tests form a Holm family of their own.
+Benchmark: E-CARL per instance = mean over its training seeds and the five run seeds, against ALNS-KC, the tuned roulette
+    wheel, the tuned static action, ALNS-OptC and the tuned rule. Vehicles per instance, then distance on the instances
+    with the same modal fleet; two-sided, Holm over the baselines. Each training seed against ALNS-KC as well.
+Marginal shuffle (e4xs.csv): each policy against itself with a4 (recharging) or a5 (station rule) drawn from its
+    marginal action distribution (scripts/marginals.py). No difference means that the state-dependent choice of that
+    lever adds nothing.
+Actions over all decisions: per lever, the distribution, the modal value and its share, the share of the expert action,
+    the switch rate between consecutive decisions and the share of runs that keep one value throughout.
+Without e4x.csv, the policies are read from e4.csv (v2.1).
+"""
 import json, os, sys
 import numpy as np
 import pandas as pd
@@ -22,11 +22,8 @@ sys.path.insert(0, os.path.dirname(__file__))
 from stats import hier_compare, holm
 
 R = sys.argv[1] if len(sys.argv) > 1 else "results"
-G = os.environ.get("GEN_DIR", "../paper/generated")
-os.makedirs(G, exist_ok=True)
 TDM = json.load(open(f"{R}/gates.json")).get("td_margin", 0.5)
-NVM, V = 0.1, os.environ.get("X_VARIANT", "PR")
-TAG = os.environ.get("X_TAG", "")
+NVM, V = 0.1, "PR"
 EXPERT = (18, 4, 1, 1, 0)
 SIZES = (19, 5, 3, 4, 3)
 HEADS = ("a1 operators", "a2 destroy scale", "a3 temperature", "a4 recharging", "a5 station rule")
@@ -72,17 +69,6 @@ def summary_row(df, ms):
                 at_bks=int((nv <= nv.index.map(bks.NV) + 1e-9).sum()))
 
 
-def fmt_p(p):
-    return "--" if p is None or np.isnan(p) else ("$<$0.001" if p < 0.001 else f"{p:.3f}")
-
-
-def sgn(v, d=1):
-    """signed number with a real minus sign (as write_numbers.sgn)"""
-    if v is None or np.isnan(v):
-        return "--"
-    return f"$0.{'0' * d}$" if round(v, d) == 0 else f"${v:+.{d}f}$"
-
-
 e4 = pd.read_csv(f"{R}/e4.csv")
 ex = pd.read_csv(f"{R}/e4x.csv") if os.path.exists(f"{R}/e4x.csv") else e4
 xs = pd.read_csv(f"{R}/e4xs.csv") if os.path.exists(f"{R}/e4xs.csv") else e4
@@ -95,7 +81,7 @@ out = dict(results=R, td_margin=TDM, nv_margin=NVM, variant=V, models=sg, sg=sum
            seeds=[dict(method=m, **summary_row(both, [m]), **{k: compare(both, [m], ["kc"])[k] for k in KEYS})
                   for m in sg])
 
-# ------------------------------------------------------------------------------------------------ E4x
+# ------------------------------------------------------------------------------------------------ against the baselines
 st, rw, ru = (txt(f"{R}/tune/tuned_{n}_{V}.txt") for n in ("static", "rw", "rule"))
 base = [("ALNS-KC", "kc"), ("Tuned ALNS-RW", rw), ("Tuned static", st), ("ALNS-OptC", "rwp:3-0"), ("Tuned rule", ru)]
 base = [(n, m) for n, m in base if m and len(runs(both, [m]))]
@@ -133,54 +119,14 @@ for k in range(5):
                     switch_rate=float(np.mean([np.mean(q[1:, k] != q[:-1, k]) for q in seqs if len(q) > 1])),
                     one_value_runs=float(np.mean([len(set(q[:, k])) == 1 for q in seqs]))))
 out["actions"] = act
-json.dump(out, open(f"{R}/x_summary{TAG}.json", "w"), indent=1, default=float)
-
-# ------------------------------------------------------------------------------------------------ table (body rows)
-s = out["sg"]
-lines = ["% AUTO-GENERATED by scripts/analyze_x.py (exploratory, outside the preregistered families)",
-         f"E-CARL ({len(sg)} seeds) & {s['CNV']:.1f} & {s['at_bks']} & {s['gap']:.2f} & -- & -- & -- & -- & --\\\\"]
-for r in rows:
-    lines.append(f"vs {r['name']} & {r['CNV']:.1f} & {r['at_bks']} & {r['gap']:.2f} & {r['nv_differs']} & "
-                 f"{sgn(r['dCNV'])} & {fmt_p(r['p_nv_holm'])} & {sgn(r['dTD'], 2)} & {fmt_p(r['p_td_holm'])}\\\\")
-open(f"{G}/tab_x_e4{TAG}.tex", "w").write("\n".join(lines) + "\n")
-sg_ = sg
-
-# ------------------------------------------------------------------------------------------------ macros (letters only)
-# prefix x + solver (Basic = prereg-v2.1, Final = prereg-v3.1) ... + variant
-SOL = "Basic" if TAG.startswith("_v21") else "Final"
-MN = {"ALNS-KC": "Kc", "Tuned ALNS-RW": "Rw", "Tuned static": "Static", "ALNS-OptC": "Opt", "Tuned rule": "Rule"}
-HN = ("Op", "Ds", "Temp", "Chg", "Stn")
-mac = {f"x{SOL}Cnv{V}": f"{s['CNV']:.1f}", f"x{SOL}AtBks{V}": str(s["at_bks"]), f"x{SOL}Gap{V}": f"{s['gap']:.2f}",
-       f"x{SOL}Nseeds{V}": str(len(sg_)), f"x{SOL}Time{V}": f"{s['time']:.1f}"}
-for r in rows:
-    M = MN[r["name"]] + V
-    mac.update({f"x{SOL}Dcnv{M}": sgn(r["dCNV"]), f"x{SOL}DcnvCi{M}": f"[{sgn(r['dCNV_lo'])}, {sgn(r['dCNV_hi'])}]",
-                f"x{SOL}Pnv{M}": fmt_p(r["p_nv_holm"]), f"x{SOL}Dtd{M}": sgn(r["dTD"], 2),
-                f"x{SOL}Ptd{M}": fmt_p(r["p_td_holm"]), f"x{SOL}Diff{M}": str(r["nv_differs"]),
-                f"x{SOL}Tost{M}": "equivalent" if r["tost_nv"] and r["tost_td"] else "not equivalent"})
-mac[f"x{SOL}Switch{V}"] = f"{100 * max(a['switch_rate'] for a in act):.1f}"
-mac[f"x{SOL}OneVal{V}"] = f"{100 * min(a['one_value_runs'] for a in act):.0f}"
-for k, a in enumerate(act):
-    mac[f"x{SOL}Mode{HN[k]}{V}"] = f"{100 * a['mode_share']:.0f}"
-for r in out.get("shuffle_pooled", []):
-    H = HN[r["head"]] + V
-    mac.update({f"x{SOL}ShufDcnv{H}": sgn(r["dCNV"]), f"x{SOL}ShufPnv{H}": fmt_p(r["p_nv"]),
-                f"x{SOL}ShufDtd{H}": sgn(r["dTD"], 2), f"x{SOL}ShufPtd{H}": fmt_p(r["p_td"])})
-mins = []
-for m in sg_:
-    fn = f"{R}/models/{m.split(':', 1)[1]}/cpu.json"
-    if os.path.exists(fn):
-        mins.append(json.load(open(fn))["wall_s"] / 60)
+mins = [json.load(open(fn))["wall_s"] / 60 for m in sg
+        if os.path.exists(fn := f"{R}/models/{m.split(':', 1)[1]}/cpu.json")]
 if mins:
-    mac[f"x{SOL}TrainMin{V}"] = f"{np.mean(mins):.0f}"
     out["train_minutes"] = mins
-open(f"{G}/x_numbers{TAG}.tex", "w").write("% AUTO-GENERATED by scripts/analyze_x.py\n"
-                                          + "".join(f"\\newcommand{{\\{k}}}{{{x}}}\n" for k, x in mac.items()))
-json.dump(out, open(f"{R}/x_summary{TAG}.json", "w"), indent=1, default=float)
-
+json.dump(out, open(f"{R}/x_summary.json", "w"), indent=1, default=float)
 
 # ------------------------------------------------------------------------------------------------ console
-print("E-CARL", {k: round(v, 2) for k, v in s.items()})
+print("E-CARL", {k: round(v, 2) for k, v in out["sg"].items()})
 for r in out["seeds"]:
     print(" ", r["method"], f"CNV {r['CNV']:.1f} gap {r['gap']:.2f} | vs KC dCNV {r['dCNV']:+.1f} p {r['p_nv']:.3g} "
           f"dTD {r['dTD']:+.2f}% p {r['p_td']:.3g}")

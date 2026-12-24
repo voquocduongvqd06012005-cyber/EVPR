@@ -1,21 +1,17 @@
-"""Outcome B of prereg-v3.1 (gate 2 and E5r both below their margins, so no policy is trained; docs/08 8.12, review 10
-3.3 and 5.5). Analyses that need no trained policy -> results/b_summary{B_TAG}.json, ../paper/generated/tab_b_e4{B_TAG}.tex,
-tab_h4{B_TAG}.tex and b_numbers{B_TAG}.tex (macros). Run from code/ (or pass another results directory as the first
-argument; B_TAG=_v21 for results_prereg_v2_1, whose macros are prefixed with Basic).
-  E4 (benchmark, run seeds 0-4): every tuned baseline against ALNS-KC, hierarchical as in analyze_main.py (vehicles per
-     instance, then distance on the instances whose modal fleet is the same; review 10 3.5 reports both tiers: the
-     share of instances whose mean fleet differs, then distance at equal fleet), two-sided, Holm over the baselines of
-     a variant, TOST margins 0.1 vehicle per instance and the TD margin of gates.json. Baselines: tuned ALNS-RW, tuned
-     static, ALNS-OptC (KC with SLACK in the main iterations; PR) and the tuned rule (PR).
-  H4 (review 10 5.3; Slack as a fixed recharging policy), SLACK against MIN in the main iterations; the start and the
-     route-removal phases use SLACK for every method since prereg-v3.1:
-     - benchmark: ALNS-OptC against ALNS-KC (E4, PR);
-     - tuning instances by battery scale (E5, run seeds 0-2): static a4 = SLACK against a4 = MIN with the other heads
-       at the expert action, scales 0.8, 0.9, 1.2 (tune.py battery) and 1.0 (tune.py head); per instance (mean over
-       the seeds), dNV = NV(SLACK) - NV(MIN) and dTD = 100 (TD(SLACK) - TD(MIN)) / TD(KC), negative = SLACK better as
-       in E4; Wilcoxon over instances of the score difference, Holm over the scales;
-     - generated test instances by battery scale (E10): ALNS-OptC and the tuned static action against ALNS-KC,
-       hierarchical, Holm over the scales.
+"""Benchmark comparison of the tuned baselines (Table 3) and SLACK as a fixed recharging policy (Sect. 5.5).
+Run from code/; writes results/b_summary.json.
+
+Benchmark (results/e4.csv, run seeds 0-4). Every tuned baseline against ALNS-KC: vehicles per instance, then distance on
+    the instances where both methods have the same modal fleet. Two-sided Wilcoxon tests over the instances, Holm over
+    the baselines of a variant; equivalence tests with margins of 0.1 vehicle per instance and the distance margin of
+    gates.json. Baselines: tuned roulette wheel (ALNS-RW), tuned static action, ALNS-OptC (ALNS-KC with SLACK, PR) and
+    the tuned rule (PR).
+SLACK against MIN in the main iterations, by battery scale (the start and the route minimisation always use SLACK):
+    tuning instances (results/tune, run seeds 0-2): the constant action with a4 = SLACK against a4 = MIN, the other
+        levers at the expert action; differences per instance (mean over the seeds), negative = SLACK better, Wilcoxon
+        test on the score, Holm over the scales;
+    generated test instances (results/e10_<scale>.csv): ALNS-OptC and the tuned static action against ALNS-KC, as on
+        the benchmark, Holm over the scales.
 """
 import json, os, sys
 import numpy as np
@@ -24,11 +20,7 @@ from scipy.stats import wilcoxon
 sys.path.insert(0, os.path.dirname(__file__))
 from stats import hier_compare, holm
 
-R = sys.argv[1] if len(sys.argv) > 1 else "results"
-G = os.environ.get("GEN_DIR", "../paper/generated")          # GEN_DIR / B_OUT / B_TAG: runs on another round
-TAG = os.environ.get("B_TAG", "")
-PFX = {"": "", "_v21": "Basic"}.get(TAG, TAG.strip("_").capitalize())
-os.makedirs(G, exist_ok=True)
+R = "results"
 gates = json.load(open(f"{R}/gates.json"))
 TDM = gates.get("td_margin", 0.5)
 NVM = 0.1
@@ -79,18 +71,7 @@ def holm_rows(rows):
     return rows
 
 
-def fmt_p(p):
-    return "--" if p is None or np.isnan(p) else ("$<$0.001" if p < 0.001 else f"{p:.3f}")
-
-
-def sg(v, d=1):
-    """signed number with a real minus sign (as write_numbers.sgn)"""
-    if v is None or np.isnan(v):
-        return "--"
-    return f"$0.{'0' * d}$" if round(v, d) == 0 else f"${v:+.{d}f}$"
-
-
-# ------------------------------------------------------------------------------------------------ E4 (baselines only)
+# ------------------------------------------------------------------------------------------------ benchmark
 if os.path.exists(f"{R}/e4.csv"):
     e4 = pd.read_csv(f"{R}/e4.csv")
     for v in ("PR", "FR"):
@@ -101,7 +82,7 @@ if os.path.exists(f"{R}/e4.csv"):
         rows = holm_rows([dict(name=n, method=m, **summary_row(e4, m, v), **compare(e4, m, "kc", v)) for n, m in base])
         out[f"e4_{v}"] = dict(kc=summary_row(e4, "kc", v), rows=rows)
 
-# ------------------------------------------------------------------------------------------------ H4, tuning instances
+# ------------------------------------------------------------------------------------------------ tuning instances
 SL, MI = "static:" + "-".join(map(str, EXPERT[:3] + (3,) + EXPERT[4:])), "static:" + "-".join(map(str, EXPERT))
 h4 = []
 for s, fn in (("0.8", "battery_0.8_PR.csv"), ("0.9", "battery_0.9_PR.csv"), ("1.0", "head_PR.csv"),
@@ -120,7 +101,7 @@ if h4:
         r["p_holm"] = float(a)
     out["h4_tuning"] = h4
 
-# ------------------------------------------------------------------------------------------------ H4, E10 test instances
+# ------------------------------------------------------------------------------------------------ test instances
 e10 = []
 st_pr = tuned["PR"]["static"]
 for s in ("0.8", "0.9", "1.0", "1.2"):
@@ -135,62 +116,7 @@ if e10:
     for name in {r["name"] for r in e10}:
         holm_rows([r for r in e10 if r["name"] == name])
     out["h4_e10"] = e10
-json.dump(out, open(os.environ.get("B_OUT", f"{R}/b_summary{TAG}.json"), "w"), indent=1, default=float)
-
-# ------------------------------------------------------------------------------------------------ tables (body rows)
-lines = ["% AUTO-GENERATED by scripts/analyze_b.py"]
-for v in ("PR", "FR"):
-    e = out.get(f"e4_{v}")
-    if not e:
-        continue
-    if len(lines) > 1:
-        lines.append("\\midrule")
-    k = e["kc"]
-    lines.append(f"{v} & ALNS-KC & {k['CNV']:.1f} & {k['at_bks']} & {k['gap']:.2f} & -- & -- & -- & -- & --\\\\")
-    for r in e["rows"]:
-        lines.append(f" & {r['name']} & {r['CNV']:.1f} & {r['at_bks']} & {r['gap']:.2f} & {r['nv_differs']} & "
-                     f"{sg(r['dCNV'])} & {fmt_p(r['p_nv_holm'])} & {sg(r['dTD'], 2)} & {fmt_p(r['p_td_holm'])}\\\\")
-if len(lines) > 1:
-    open(f"{G}/tab_b_e4{TAG}.tex", "w").write("\n".join(lines) + "\n")
-lines = ["% AUTO-GENERATED by scripts/analyze_b.py"]
-for r in out.get("h4_tuning", []):
-    t = [x for x in out.get("h4_e10", []) if x["scale"] == r["scale"] and x["name"] == "ALNS-OptC"]
-    t = t[0] if t else None
-    lines.append(f"{r['scale']:.1f} & {r['n_inst']} & {sg(r['dNV'], 3)} & {sg(r['dTD'], 2)} & {fmt_p(r['p_holm'])} & "
-                 + (f"{sg(t['dCNV'])} & {sg(t['dTD'], 2)} & {fmt_p(t['p_nv_holm'])} & {fmt_p(t['p_td_holm'])}"
-                    if t else "-- & -- & -- & --") + "\\\\")
-if len(lines) > 1:
-    open(f"{G}/tab_h4{TAG}.tex", "w").write("\n".join(lines) + "\n")
-
-# ------------------------------------------------------------------------------------------------ macros (letters only)
-MN = {"Tuned ALNS-RW": "Rw", "Tuned static": "Static", "ALNS-OptC": "Opt", "Tuned rule": "Rule"}
-SN = {0.8: "Low", 0.9: "Mid", 1.0: "Std", 1.2: "High"}
-mac = {}
-for v in ("PR", "FR"):
-    e = out.get(f"e4_{v}")
-    if not e:
-        continue
-    k = e["kc"]
-    mac[f"b{PFX}CnvKc{v}"], mac[f"b{PFX}AtBksKc{v}"], mac[f"b{PFX}GapKc{v}"] = f"{k['CNV']:.1f}", str(k["at_bks"]), f"{k['gap']:.2f}"
-    for r in e["rows"]:
-        M = MN[r["name"]] + v
-        mac.update({f"b{PFX}Cnv{M}": f"{r['CNV']:.1f}", f"b{PFX}AtBks{M}": str(r["at_bks"]), f"b{PFX}Gap{M}": f"{r['gap']:.2f}",
-                    f"b{PFX}Diff{M}": str(r["nv_differs"]), f"b{PFX}Same{M}": str(r["n_same"]),
-                    f"b{PFX}Dcnv{M}": sg(r["dCNV"]), f"b{PFX}DcnvCi{M}": f"[{sg(r['dCNV_lo'])}, {sg(r['dCNV_hi'])}]",
-                    f"b{PFX}Pnv{M}": fmt_p(r["p_nv_holm"]), f"b{PFX}Dtd{M}": sg(r["dTD"], 2), f"b{PFX}Ptd{M}": fmt_p(r["p_td_holm"])})
-for r in out.get("h4_tuning", []):
-    S = SN.get(r["scale"], str(r["scale"]))
-    mac.update({f"hf{PFX}Dnv{S}": sg(r["dNV"], 3), f"hf{PFX}Dtd{S}": sg(r["dTD"], 2), f"hf{PFX}P{S}": fmt_p(r["p_holm"]),
-                f"hf{PFX}Better{S}": str(r["slack_better"]), f"hf{PFX}Worse{S}": str(r["slack_worse"]),
-                f"hf{PFX}N{S}": str(r["n_inst"])})
-for r in out.get("h4_e10", []):
-    S, M = SN.get(r["scale"], str(r["scale"])), MN[r["name"]]
-    mac.update({f"hf{PFX}Eten{M}Dcnv{S}": sg(r["dCNV"]), f"hf{PFX}Eten{M}Pnv{S}": fmt_p(r["p_nv_holm"]),
-                f"hf{PFX}Eten{M}Dtd{S}": sg(r["dTD"], 2), f"hf{PFX}Eten{M}Ptd{S}": fmt_p(r["p_td_holm"]),
-                f"hf{PFX}Eten{M}Diff{S}": str(r["nv_differs"]), f"hf{PFX}Eten{M}N{S}": str(r["n"])})
-open(f"{G}/b_numbers{TAG}.tex", "w").write("% AUTO-GENERATED by scripts/analyze_b.py\n"
-                                          + "".join(f"\\newcommand{{\\{k}}}{{{x}}}\n" for k, x in mac.items()))
-
+json.dump(out, open(f"{R}/b_summary.json", "w"), indent=1, default=float)
 
 # ------------------------------------------------------------------------------------------------ console
 for v in ("PR", "FR"):
@@ -202,6 +128,7 @@ for v in ("PR", "FR"):
                   f"{r['nv_differs']}/{r['n']} | dCNV {r['dCNV']:+.1f} p {r['p_nv_holm']:.3g} TOST {r['tost_nv']} | dTD "
                   f"{r['dTD']:+.2f}% on {r['n_same']} p {r['p_td_holm']:.3g} TOST {r['tost_td']} | W/T/L {r['W']}/{r['T']}/{r['L']}")
 for r in out.get("h4_tuning", []):
-    print("H4 tuning", {x: (round(y, 3) if isinstance(y, float) else y) for x, y in r.items()})
+    print("SLACK against MIN, tuning instances", {x: (round(y, 3) if isinstance(y, float) else y) for x, y in r.items()})
 for r in out.get("h4_e10", []):
-    print("H4 E10", r["scale"], r["name"], f"dCNV {r['dCNV']:+.1f} p {r['p_nv_holm']:.3g} dTD {r['dTD']:+.2f} p {r['p_td_holm']:.3g}")
+    print("test instances, scale", r["scale"], r["name"], f"dCNV {r['dCNV']:+.1f} p {r['p_nv_holm']:.3g} "
+          f"dTD {r['dTD']:+.2f} p {r['p_td_holm']:.3g}")

@@ -5,14 +5,6 @@ from scipy.stats import wilcoxon, t as tdist
 RNG = np.random.default_rng(12345)
 
 
-def inst_means(df, method, variant=None):
-    d = df[df.method == method]
-    if variant is not None:
-        d = d[d.variant == variant]
-    g = d.groupby("instance")
-    return g.NV.mean(), g.TD.mean()
-
-
 def boot_ci(x, stat=np.sum, B=10000, level=0.95):
     x = np.asarray(x, float)
     if len(x) == 0:

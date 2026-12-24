@@ -1,9 +1,8 @@
 """Marginal action distribution of every head of a trained policy over its test runs (for the marginal-shuffle
-control): python scripts/marginals.py results/e4.csv pr_s0 -> results/models/pr_s0/marginals.json"""
+control): python scripts/marginals.py results/e4x.csv xpr_s0 -> results/models/xpr_s0/marginals.json"""
 import json, sys
 import numpy as np
 import pandas as pd
-from collections import Counter
 f, name = sys.argv[1], sys.argv[2]
 df = pd.read_csv(f)
 df = df[df.method == f"sg:{name}"]

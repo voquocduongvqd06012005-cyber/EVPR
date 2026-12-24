@@ -1,11 +1,11 @@
 """Evaluate methods on benchmark files in parallel; CSV output is appended to and resumable.
 
-python scripts/evaluate.py --data ../data/schneider --variants PR FR --methods kc rwp:3-0 sg:pr_s0=results/pr_s0/last.pt \
-       --T 5000 --seeds 5 --out results/e4.csv
-Policy specs (sg:, sgs:, shuf:) take =<path to last.pt>; shuf:<name>:<k> also reads <model dir>/marginals.json.
-tree:<name>=<path to tree.json> runs the decision trees distilled by scripts/distill.py (N3).
---seed-offset shifts run seeds (A/A test). --time-from <csv>:<method> sets a per-(instance, variant) wall-clock limit
-equal to the mean time of that method in that CSV (equal-time comparison, E6).
+python scripts/evaluate.py --data ../data/schneider --variants PR --T 5000 --seeds 5 --out results/my_runs.csv \
+       --methods kc rwp:3-0 sg:xpr_s0=results/models/xpr_s0/last.pt
+The method specs are listed in ecarl/methods.py. Policy specs (sg:, sgs:, shuf:) take =<path to last.pt>;
+shuf:<name>:<k> also reads <model dir>/marginals.json. --seed-offset shifts the run seeds (Gate 1, A/A test).
+--time-from <csv>:<method> sets a per-(instance, variant) wall-clock limit equal to the mean time of that method in that
+CSV (equal-time comparison).
 """
 import argparse, csv, glob, json, os, re, sys
 import multiprocessing as mp
@@ -23,20 +23,16 @@ def cls_of(name):
 
 
 def _init(policy_specs):
-    import numpy as np
-    from sgalnse.instance import read_schneider
-    from sgalnse.alns import run_baseline
+    from ecarl.instance import read_schneider
+    from ecarl.alns import run_baseline
     here = os.path.join(os.path.dirname(__file__), "..", "..", "data", "schneider", "c101C5.txt")
     run_baseline(read_schneider(here), "rw", 100, 0)            # JIT warm-up, excluded from timings
     if policy_specs:
         import torch
         torch.set_num_threads(1)
-        from sgalnse.policy import load_policy
+        from ecarl.policy import load_policy
         for spec in policy_specs:
             key, path = spec.split("=", 1)
-            if path.endswith(".json"):                          # distilled trees
-                _POL[key] = json.load(open(path))
-                continue
             net, cfg = load_policy(path)
             mf = os.path.join(os.path.dirname(path), "marginals.json")
             marg = {int(k): v for k, v in json.load(open(mf)).items()} if os.path.exists(mf) else None
@@ -44,8 +40,8 @@ def _init(policy_specs):
 
 
 def _task(t):
-    from sgalnse.instance import read_schneider
-    from sgalnse.methods import run_method
+    from ecarl.instance import read_schneider
+    from ecarl.methods import run_method
     spec, path, T, seed, variant, tl = t
     if path not in _INST:
         _INST[path] = read_schneider(path)
@@ -73,8 +69,7 @@ if __name__ == "__main__":
 
     paths = sorted(glob.glob(os.path.join(a.data, a.pattern)))
     pol_specs = sorted({m.split("=")[0].split(":")[1] + "=" + m.split("=", 1)[1]
-                        for m in a.methods if m.startswith(("sg:", "sgs:", "shuf:")) and "=" in m}
-                       | {m for m in a.methods if m.startswith("tree:") and "=" in m})
+                        for m in a.methods if m.startswith(("sg:", "sgs:", "shuf:")) and "=" in m})
     methods = [m.split("=")[0] for m in a.methods]
     limits = {}
     if a.time_from:

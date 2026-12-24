@@ -22,7 +22,7 @@ if __name__ == "__main__":
     cfg = yaml.safe_load(open(a.config, encoding="utf-8"))
     for s in a.set:
         set_path(cfg, *s.split("=", 1))
-    from sgalnse.ppo import train
+    from ecarl.ppo import train
     from provenance import git_hash
     out = os.path.join(a.out, a.name)
     os.makedirs(out, exist_ok=True)

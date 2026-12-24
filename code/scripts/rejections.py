@@ -1,5 +1,5 @@
-"""E5 (iv), last sentence: for each constant recharging policy a4, the share of candidate insertions that the policy
-rejects although they are feasible for the exact evaluation (SLACK, which decides route feasibility exactly).
+"""For each constant recharging policy, the share of candidate insertions that the policy rejects although they are
+feasible for the exact evaluation (SLACK, which decides route feasibility exactly).
 
 On the 24 generated tuning instances (PR, never the benchmark), ALNS-KC with the policy runs for T = 5000 iterations
 (run seeds 0-2); on its final solution, every customer is tried at every position of every other route (capacity
@@ -20,8 +20,8 @@ POL = ("FULL", "MIN", "BUFFER", "SLACK")
 def job(args):
     i, pol, seed = args
     from tune import make_inst
-    from sgalnse import core as C
-    from sgalnse.alns import run_baseline
+    from ecarl import core as C
+    from ecarl.alns import run_baseline
     inst = make_inst(i)
     e = run_baseline(inst, "rw", 5000, seed, variant=1, pol=pol, rule=0)
     st = e.bst

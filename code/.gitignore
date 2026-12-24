@@ -1,8 +1,0 @@
-# environment and caches
-.venv/
-__pycache__/
-*.nbi
-*.nbc
-# outputs of other rounds and logs (results/ of prereg-v3.1 is tracked)
-results_*/
-logs*/
