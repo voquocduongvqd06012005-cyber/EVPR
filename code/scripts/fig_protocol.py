@@ -71,7 +71,7 @@ ax.text(xm, ym - 0.04, "(Sect. 5.5)", va="top", ha="center", color=INK)
 fig.canvas.draw()
 for t, x0, x1 in texts:
     e = t.get_window_extent().transformed(ax.transData.inverted())
-    print(f"{t.get_text():48s} margin {min(e.x0 - x0, x1 - e.x1):.3f} in")
+    print(f"{ascii(t.get_text()):50s} margin {min(e.x0 - x0, x1 - e.x1):.3f} in")
     assert min(e.x0 - x0, x1 - e.x1) > 0.03, t.get_text()
 for ext in ("pdf", "png"):
     fig.savefig(f"../paper/figures/f1_protocol.{ext}", dpi=600)

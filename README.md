@@ -1,102 +1,89 @@
-# Spatial Graph-Driven ALNS for EVRPTW (SG-ALNS-E)
+# E-CARL: does reinforcement learning control ALNS for the E-VRPTW?
 
-An optimized, high-performance metaheuristic and reinforcement learning framework for the **Electric Vehicle Routing Problem with Time Windows and Recharging Stations (EVRPTW)**.
+Code, data and results of a study on the electric vehicle routing problem with time windows (E-VRPTW), with full
+recharging (FR) and partial recharging (PR).
 
-The framework features:
-- **Numba C-speed ALNS Core:** Ultra-fast route evaluation ($< 5\mu s$), exact battery feasibility verification, and dynamic forward slack calculation.
-- **Lexicographic Fleet Optimization:** Strict hierarchical minimization prioritizing fleet size ($NV$) first, followed by total distance ($TD$), using station-assisted route elimination and intra-route 2-opt.
-- **Multi-Head Spatial Graph RL:** Deep Reinforcement Learning (PPO/BDQ) policy over Graph Neural Networks (GNN) dynamically selecting destroy/repair operators, charging policies, and station selection rules.
-- **Full Benchmark Suite:** Ready-to-use 56 Schneider et al. (2014) benchmark instances and world-record Best-Known Solutions (BKS).
+The question: once the base solver is strong, does a learned controller (graph neural network + PPO, called E-CARL)
+still have something to gain over a well-tuned fixed configuration of adaptive large neighbourhood search (ALNS)?
+Before any training, the *headroom* of every control lever is measured on held-out seeds: the gap between an oracle
+that picks the best setting per instance class or per search phase and the best fixed setting.
 
----
+## Main results
 
-## 🚀 Quick Start
+Benchmark of Schneider et al. (2014), 56 instances with 100 customers, 5 run seeds, 5,000 iterations. Differences are
+against ALNS-KC (roulette wheel, minimum recharging); negative is better. Distance is compared on instances with the
+same modal fleet, and *p* values are Holm-corrected Wilcoxon tests over instances.
 
-### 1. Installation
+| Variant | Method | Total vehicles | Δ vehicles | Δ distance (%) | *p* (distance) |
+|---|---|---:|---:|---:|---:|
+| PR | ALNS-KC | 432.2 | – | – | – |
+| PR | ALNS-RW, tuned | 431.8 | −0.4 | −0.15 | 0.110 |
+| PR | Static configuration, tuned | 431.6 | −0.6 | −0.20 | 0.114 |
+| PR | ALNS-OptC (SLACK recharging) | 432.0 | −0.2 | −0.33 | 0.001 |
+| PR | Rule, tuned | 432.8 | +0.6 | −0.27 | 0.028 |
+| PR | E-CARL, 3 training seeds (exploratory) | 431.9 | −0.3 | −0.26 | 0.001 |
+| FR | ALNS-KC | 449.8 | – | – | – |
+| FR | ALNS-RW, tuned (same setting as ALNS-KC) | 449.8 | 0.0 | 0.00 | 1.000 |
+| FR | Static configuration, tuned | 449.8 | 0.0 | +0.43 | <0.001 |
 
-Works on **Linux**, **macOS**, and **Windows**:
+- The target lever (recharging policy, PR) has a held-out headroom of 0.021 vehicles per instance, below the
+  registered threshold of 0.1, so the protocol trains no controller. E-CARL was trained anyway as an exploratory check.
+- E-CARL is statistically equivalent (TOST, margins 0.1 vehicle per instance and 0.5 % distance) to every tuned
+  baseline in PR. Its greedy policy is an almost fixed configuration.
+- In separate seeds, ALNS-KC reaches the best-known fleet on 43/56 (FR) and 47/56 (PR) instances.
+
+## Layout
+
+| Path | Content |
+|---|---|
+| `code/sgalnse/` | Solver and learning: Numba kernels (`core.py`), ALNS (`alns.py`), environment, policy network, PPO |
+| `code/scripts/` | Tuning, training, evaluation, analysis, tables and figures |
+| `code/tests/test_core.py` | Correctness tests: exact LP comparison, independent solution checker, local search and route reduction |
+| `code/run_all.sh` | Whole experimental scenario, resumable |
+| `code/results/` | Raw runs (`e1*.csv`, `e4*.csv`, `e10_*.csv`, `tune/`), summaries (`*.json`), trained policies (`models/xpr_s0`–`xpr_s2`) |
+| `data/schneider/` | Benchmark instances |
+| `data/bks_fr.csv`, `data/bks_pr.csv` | Best-known solutions; the source of every value is in `data/bks_sources.md` |
+| `data/literature.csv` | Per-instance results of published methods |
+| `data/gen_b*/` | Generated test instances by battery scale (0.8, 0.9, 1.0, 1.2) |
+
+## Setup
+
+Python 3.12. All commands are run from `code/`.
 
 ```bash
-git clone https://github.com/voquocduongvqd06012005-cyber/EVPR.git
-cd EVPR
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Install package in editable mode
-pip install -e .
+cd code
+python -m venv .venv
+source .venv/Scripts/activate        # Windows (Git Bash); on Linux and macOS: source .venv/bin/activate
+python -m pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
 ```
 
-### 2. Verify with Unit Tests
+The first run compiles the Numba kernels and is slower.
 
-Run the complete test suite:
+## Usage
 
 ```bash
-pytest tests/
+# correctness tests (several minutes)
+python tests/test_core.py
+
+# ALNS-KC and a trained policy on one benchmark instance
+python scripts/evaluate.py --data ../data/schneider --pattern "c101_21*" --variants PR \
+       --methods kc sg:xpr_s0=results/models/xpr_s0/last.pt --seeds 1 --out results_demo/demo.csv
+
+# train a policy (about two hours on an Intel Core i5-12500H)
+python scripts/train.py --name my_policy --set env.variant=1 seed=0
+
+# tables and figures from the stored results (written to ../paper/)
+python scripts/analyze_b.py
+python scripts/analyze_x.py
+python scripts/fig_compare.py
 ```
 
-### 3. Run Benchmark Comparison vs BKS
+`bash run_all.sh` runs the whole scenario. It skips the steps already marked as done in `code/results/`; to start from
+scratch, move that folder away first. The script stops before training until Gate 2 has been recorded.
 
-Evaluate the 6 representative Schneider benchmark classes against world-record BKS:
+## Notes
 
-```bash
-python scripts/quick_benchmark.py
-```
-
-Sample output:
-```text
-Instance   | Our NV | BKS NV | Gap NV | Our TD     | BKS TD     | Gap TD % | Time (s) | Feasible
-------------------------------------------------------------------------------------------
-C101_21    | 10     | 10     | 0      | 862.31     | 828.94     | 4.03     | 2.26     | True
-C201_21    | 4      | 3      | 1      | 663.43     | 591.56     | 12.15    | 3.15     | True
-R101_21    | 23     | 19     | 4      | 1818.38    | 1650.80    | 10.15    | 2.68     | True
-R201_21    | 5      | 4      | 1      | 1414.80    | 1253.23    | 12.89    | 3.03     | True
-RC101_21   | 19     | 14     | 5      | 1873.07    | 1696.94    | 10.38    | 2.59     | True
-RC201_21   | 7      | 4      | 3      | 1504.35    | 1406.91    | 6.93     | 4.15     | True
-```
-
----
-
-## 📂 Project Structure
-
-```text
-EVRPTW/
-├── evrpalns/                # Core Python package
-│   ├── alns.py              # ALNS Engine, route elimination, and baseline runners
-│   ├── core.py              # Compiled Numba JIT kernels for state and operators
-│   ├── env.py               # Gymnasium-compliant RL environments (SegmentEnv, VecEnv)
-│   ├── policy.py            # Graph Neural Network (GNN) actor-critic policy
-│   ├── ppo.py               # PPO training algorithm
-│   ├── dqn.py               # Branching DQN (BDQ) algorithm
-│   ├── instance.py          # EVRP file parser and mathematical solution verifier
-│   └── methods.py           # Evaluation method dispatchers
-├── data/
-│   ├── evrp_benchmark/      # 56 Schneider et al. (2014) benchmark instances
-│   └── bks.csv              # Schneider et al. Best-Known Solutions (BKS)
-├── scripts/
-│   ├── quick_benchmark.py   # Quick verification script comparing with BKS
-│   ├── evaluate.py          # Multiprocessing benchmark evaluator
-│   ├── train.py             # RL policy training script
-│   └── tune.py              # Offline hyperparameter tuner
-├── tests/                   # Automated unit test suite
-│   ├── test_core.py         # Numba kernel correctness tests
-│   ├── test_instance.py     # Instance parser and validator tests
-│   ├── test_env.py          # RL environment step & reset tests
-│   └── test_policy.py       # GNN policy and gradient flow tests
-├── pyproject.toml           # PEP 518 standard build specification
-├── setup.py                 # Setuptools packaging file
-└── requirements.txt         # Package dependencies
-```
-
----
-
-## 🔬 Benchmark Methodology
-
-All evaluations follow the standard Schneider et al. (2014) EVRPTW benchmark protocol:
-- **Hierarchical Objective:** Minimum fleet size ($NV$) primary, minimum total distance ($TD$) secondary.
-- **Feasibility Verification:** 100% strict adherence to vehicle capacity, battery discharge/recharge dynamics, and service time windows checked via [check_solution](file:///C:/EVRPTW/evrpalns/instance.py).
-
----
-
-## 📄 License
-MIT License.
+- Runs are reproducible on one machine with the same package versions. Results can differ between platforms.
+- Some comments refer to `docs/`, to earlier solver versions (`results_prereg_v2_1`, `results_prereg_v3`) or to the
+  branch `ecarl-a1`. These are internal and not part of this repository, so `scripts/analyze_h1.py` cannot be rerun
+  here; its output is stored in `code/results/h1_summary.json`.
