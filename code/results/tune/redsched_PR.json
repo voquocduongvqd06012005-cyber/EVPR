@@ -1,0 +1,17 @@
+{
+ "pick": {
+  "C1": "kc",
+  "C2": "kcr:late",
+  "R1": "kcr:early",
+  "R2": "kcr:none",
+  "RC1": "kcr:early",
+  "RC2": "kcr:none"
+ },
+ "runs": 48,
+ "dnv": 0.0,
+ "dtd": 0.05587325115908115,
+ "score": 0.05587325115908115,
+ "none_dnv": -0.020833333333333332,
+ "none_dtd": 0.18968267149538529,
+ "large": false
+}
